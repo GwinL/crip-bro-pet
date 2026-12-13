@@ -366,9 +366,65 @@ class Check
         Assert(count>=2 && count<=3,"automatic events");
         Console.WriteLine("48 call paths, 18 poses, two hours of automatic cooldown passed");
     }
-    [STAThread] static void Main()
+    static void Breaks()
+    {
+        var preview=new RenderTargetBitmap(784,760,96,96,PixelFormats.Pbgra32);
+        int i=0;
+        foreach(var kind in new[]{ Activity.Flat,Activity.Spin,Activity.Resign }) {
+            var m=new Motion { X=300 };
+            var r=m.Daily;
+            r.Interrupt(kind);
+            m.Paused=true;
+            m.Tick(.5,Area);
+            Assert(r.Elapsed==0,"pause special");
+            m.Paused=false;
+            int rings=0;
+            m.Call.Ring+=delegate(bool on){ if(on) rings++; };
+            double[] samples=kind==Activity.Flat ? new[]{.5,1.5,4,r.Duration-1.5} :
+                kind==Activity.Spin ? new[]{.4,1.1,.85+(r.Duration-2.85)*.34,.85+(r.Duration-2.85)*.48,r.Duration-1.6,r.Duration-.3} :
+                new[]{.4,2,4.6,6.2,7.9,9};
+            foreach(double t in samples) {
+                m.Tick(t-r.Elapsed,Area);
+                var tile=new DrawingVisual();
+                using(var dc=tile.RenderOpen()) {
+                    dc.PushTransform(new TranslateTransform(i%4*196,i/4*190));
+                    Engineer.DrawBreak(dc,r);
+                    dc.Pop();
+                }
+                preview.Render(tile);
+                i++;
+            }
+            Assert(m.X==300,"stationary during event");
+            m.Tick(r.Duration-r.Elapsed+.01,Area);
+            Assert(r.Current==(kind==Activity.Resign ? Activity.Coffee : Activity.Walk),"event ending");
+            Assert(rings==0,"silent event");
+            r.Interrupt(kind);
+            m.Press(new Point(),0);
+            m.Move(new Point(45,-30),.1,Area);
+            Assert(m.Dragging,"drag special");
+            var random=new Routine(new Random(32));
+            random.Start(kind);
+            random.Tick(random.Duration+.01);
+            double cooldown=kind==Activity.Resign ? 300 : kind==Activity.Spin ? 180 : 120;
+            for(int n=0;n<cooldown*10-2;n++) {
+                random.Tick(.1);
+                Assert(random.Current!=kind,"event cooldown");
+            }
+        }
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(preview));
+        using(var file=File.Create("dist/breaks-preview.png")) png.Save(file);
+        Console.WriteLine("Three silent events, recovery, pause, drag and cooldown passed");
+    }
+    [STAThread] static int Main()
+    {
+        try { RunTests(); return 0; }
+        catch(Exception ex) { Console.Error.WriteLine(ex.GetType().Name+" "+ex.Message); return 1; }
+    }
+    static void RunTests()
     {
         RingCheck();
+        Breaks();
         Calls();
         Physics();
         Devices();

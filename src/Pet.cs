@@ -169,7 +169,8 @@ sealed partial class Engineer : FrameworkElement
                 pose = recovery[(int)(phase*4)];
                 height = 158 + 3*Math.Sin(phase*2*Math.PI);
             } else if (m.Daily.Current!=Activity.Walk) {
-                if (m.Daily.Current>=Activity.Phone) DrawDevice(dc,m);
+                if (m.Daily.Current>=Activity.Flat) DrawBreak(dc,m.Daily);
+                else if (m.Daily.Current>=Activity.Phone) DrawDevice(dc,m);
                 else if (m.Daily.Current>=Activity.Yawn) DrawFatigue(dc,m);
                 else DrawDaily(dc,m);
                 return;
@@ -310,6 +311,10 @@ sealed class Pet : Window
         leaving.Click+=delegate { call.Begin(sprite.Motion,Limits(),true); Display(); };
         eventsMenu.Items.Add(incoming);
         eventsMenu.Items.Add(leaving);
+        eventsMenu.Items.Add(new Separator());
+        AddAction(eventsMenu,"厭世躺平",Activity.Flat);
+        AddAction(eventsMenu,"發瘋旋轉",Activity.Spin);
+        AddAction(eventsMenu,"離職申請書",Activity.Resign);
         menu.Opened += delegate {
             var m=sprite.Motion;
             daily.IsEnabled=tired.IsEnabled=fun.IsEnabled=eventsMenu.IsEnabled=
@@ -328,7 +333,7 @@ sealed class Pet : Window
         };
         var quit = new MenuItem {Header="關閉瘸哥"};
         quit.Click += delegate { Close(); };
-        menu.Items.Add(new MenuItem {Header="瘸哥桌寵  v0.4.0",IsEnabled=false});
+        menu.Items.Add(new MenuItem {Header="瘸哥桌寵  v0.4.2",IsEnabled=false});
         menu.Items.Add(daily);
         menu.Items.Add(tired);
         menu.Items.Add(fun);
@@ -345,7 +350,7 @@ sealed class Pet : Window
             last = now;
             if (menu.IsOpen) return;
             var m=sprite.Motion;
-            bool quiet=!call.Active && m.State==ActionState.Walk && m.CrutchTime<=0 && m.Daily.Current!=Activity.Walk && m.Daily.Current!=Activity.Wake;
+            bool quiet=!call.Active && m.State==ActionState.Walk && m.CrutchTime<=0 && m.Daily.Current!=Activity.Walk && m.Daily.Current!=Activity.Wake && m.Daily.Current!=Activity.Spin;
             bool stopped=m.Paused && m.State==ActionState.Walk;
             var interval=TimeSpan.FromMilliseconds(stopped ? 200 : quiet ? 50 : 25);
             if (timer.Interval!=interval) timer.Interval=interval;

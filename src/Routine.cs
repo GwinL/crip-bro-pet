@@ -1,6 +1,6 @@
 using System;
 
-enum Activity { Walk, Idle, Daze, Coffee, Yawn, Doze, Wake, Stretch, Phone, Caught, Gaming, Overtime }
+enum Activity { Walk, Idle, Daze, Coffee, Yawn, Doze, Wake, Stretch, Phone, Caught, Gaming, Overtime, Flat, Spin, Resign }
 
 // This clock advances only during autonomous play, never during physics or recovery.
 sealed class Routine
@@ -28,7 +28,10 @@ sealed class Routine
         new Choice(Activity.Phone,10,8,20),
         new Choice(Activity.Caught,0,2.2,2.6),
         new Choice(Activity.Gaming,10,10,25),
-        new Choice(Activity.Overtime,5,12,21)
+        new Choice(Activity.Overtime,5,12,21),
+        new Choice(Activity.Flat,3,9,14,120),
+        new Choice(Activity.Spin,2,6,7,180),
+        new Choice(Activity.Resign,1,10,11,300)
     };
     readonly Random rng;
     double clock, blinkAt, blinkEnd;
@@ -60,6 +63,7 @@ sealed class Routine
         blinkAt=1.2+rng.NextDouble()*2;
         Duration=action.Min+rng.NextDouble()*(action.Max-action.Min);
         swallowed=false;
+        if (kind>=Activity.Flat) action.Ready=clock+Duration+action.Cooldown;
     }
 
     int Weight(Choice action)
@@ -71,13 +75,23 @@ sealed class Routine
 
     void Next()
     {
+        if (Current>=Activity.Flat) {
+            Start(Current==Activity.Resign && Weight(options[(int)Activity.Coffee])>0
+                ? Activity.Coffee : Activity.Walk);
+            return;
+        }
         if (Current==Activity.Caught) { Start(Activity.Walk); return; }
         if (Current==Activity.Phone && rng.Next(100)<35) { Start(Activity.Gaming); return; }
         if (Current==Activity.Gaming && rng.Next(100)<40) { Start(Activity.Stretch); return; }
+        if (Current==Activity.Gaming && !Won) {
+            var reaction=rng.Next(2)==0 ? Activity.Flat : Activity.Spin;
+            if (Weight(options[(int)reaction])>0 && rng.Next(100)<40) { Start(reaction); return; }
+        }
         if (Current==Activity.Overtime) {
             int roll=rng.Next(100);
             if (roll<40 && Weight(options[(int)Activity.Coffee])>0) { Start(Activity.Coffee); return; }
             if (roll<75) { Start(Activity.Yawn); return; }
+            if (roll<85 && Weight(options[(int)Activity.Resign])>0) { Start(Activity.Resign); return; }
         }
         if (Current==Activity.Doze) {
             Start(rng.Next(100)<70 ? Activity.Wake : Activity.Stretch);
