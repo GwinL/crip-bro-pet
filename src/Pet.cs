@@ -146,6 +146,7 @@ sealed partial class Engineer : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         Motion m = Motion;
+        if (m.Call.Active) { DrawCall(dc,m); return; }
         double age = m.Age;
         double pulse = m.Pulse > 0 ? Math.Sin(m.Pulse*15)*m.Pulse : 0;
         if (m.State == ActionState.Down) pulse *= .55;
@@ -251,7 +252,7 @@ sealed class Pet : Window
     void AddAction(MenuItem group,string label,Activity kind)
     {
         var item=new MenuItem {Header=label};
-        item.Click+=delegate { sprite.Motion.Daily.Interrupt(kind); Display(); };
+        item.Click+=delegate { sprite.Motion.Call.Cancel(); sprite.Motion.Daily.Interrupt(kind); Display(); };
         group.Items.Add(item);
     }
 
@@ -271,9 +272,20 @@ sealed class Pet : Window
         Left = sprite.Motion.X = area.Left + (area.Width - Width) * .35;
         Top = area.Bottom - Height;
 
+        var ring=new Ringtone();
+        var call=sprite.Motion.Call;
+        var options=RingOptions.Load(RingOptions.Folder);
+        call.RingSeconds=options.Seconds;
+        call.Ring+=delegate(bool on) { if(on) ring.Play(options); else ring.Stop(); };
         var menu = new ContextMenu();
         var pause = new MenuItem {Header="暫停自主活動"};
         pause.Click += delegate {
+            ring.Stop();
+            if (call.Active) {
+                call.Cancel();
+                sprite.Motion.Daily.Start(Activity.Walk);
+                Display();
+            }
             sprite.Motion.Paused = !sprite.Motion.Paused;
             pause.Header = sprite.Motion.Paused ? "繼續自主活動" : "暫停自主活動";
         };
@@ -291,23 +303,36 @@ sealed class Pet : Window
         AddAction(tired,"伸懶腰",Activity.Stretch);
         AddAction(fun,"打電動",Activity.Gaming);
         AddAction(fun,"加班",Activity.Overtime);
+        var eventsMenu=new MenuItem {Header="特殊事件"};
+        var incoming=new MenuItem {Header="公司來電"};
+        var leaving=new MenuItem {Header="下班又被叫回來"};
+        incoming.Click+=delegate { call.Begin(sprite.Motion,Limits(),false); Display(); };
+        leaving.Click+=delegate { call.Begin(sprite.Motion,Limits(),true); Display(); };
+        eventsMenu.Items.Add(incoming);
+        eventsMenu.Items.Add(leaving);
         menu.Opened += delegate {
             var m=sprite.Motion;
-            daily.IsEnabled=tired.IsEnabled=fun.IsEnabled=
+            daily.IsEnabled=tired.IsEnabled=fun.IsEnabled=eventsMenu.IsEnabled=
                 !m.Paused && !m.Pressed && m.State==ActionState.Walk && m.CrutchTime<=0;
         };
         var settings=new MenuItem {Header="手機鈴聲…"};
         settings.Click+=delegate {
+            ring.Stop();
             timer.Stop();
             try { new RingDialog {Owner=this}.ShowDialog(); }
-            finally { timer.Start(); }
+            finally {
+                options=RingOptions.Load(RingOptions.Folder);
+                call.RingSeconds=options.Seconds;
+                timer.Start();
+            }
         };
         var quit = new MenuItem {Header="關閉瘸哥"};
         quit.Click += delegate { Close(); };
-        menu.Items.Add(new MenuItem {Header="瘸哥桌寵  v0.3.3",IsEnabled=false});
+        menu.Items.Add(new MenuItem {Header="瘸哥桌寵  v0.4.0",IsEnabled=false});
         menu.Items.Add(daily);
         menu.Items.Add(tired);
         menu.Items.Add(fun);
+        menu.Items.Add(eventsMenu);
         menu.Items.Add(new Separator());
         menu.Items.Add(settings);
         menu.Items.Add(pause);
@@ -320,7 +345,7 @@ sealed class Pet : Window
             last = now;
             if (menu.IsOpen) return;
             var m=sprite.Motion;
-            bool quiet=m.State==ActionState.Walk && m.CrutchTime<=0 && m.Daily.Current!=Activity.Walk && m.Daily.Current!=Activity.Wake;
+            bool quiet=!call.Active && m.State==ActionState.Walk && m.CrutchTime<=0 && m.Daily.Current!=Activity.Walk && m.Daily.Current!=Activity.Wake;
             bool stopped=m.Paused && m.State==ActionState.Walk;
             var interval=TimeSpan.FromMilliseconds(stopped ? 200 : quiet ? 50 : 25);
             if (timer.Interval!=interval) timer.Interval=interval;
@@ -331,7 +356,7 @@ sealed class Pet : Window
             Display();
         };
         Loaded += delegate { clock.Restart(); timer.Start(); };
-        Closed += delegate { timer.Stop(); };
+        Closed += delegate { timer.Stop(); ring.Stop(); };
     }
 
     [STAThread]

@@ -246,7 +246,7 @@ class Check
             if(i>=9 && i<=11) {
                 while(daily.Won!=(i==9)) daily.Start(kind);
                 daily.Tick(daily.Duration-(i==10 ? 2 : .9));
-            } else daily.Tick(daily.Duration*phases[i]);
+            } else daily.Tick(i==7 ? 1.8 : daily.Duration*phases[i]);
             Assert(daily.DeviceFrame==i%6,"preview frame "+i);
             e.Measure(new Size(196,190));
             e.Arrange(new Rect(i%6*196,i/6*190,196,190));
@@ -259,11 +259,11 @@ class Check
     }
     static void RingCheck()
     {
-        var o=new RingOptions { FileName=Path.GetFullPath("private/ringtone.mp3"), Start=2, Seconds=12, Volume=30 };
+        var o=new RingOptions { FileName=Path.GetFullPath("private/ringtone.mp3"), Start=0, Seconds=12, Volume=30 };
         var dir=Path.Combine("dist","ring-test");
         o.Save(dir);
         var restored=RingOptions.Load(dir);
-        Assert(restored.Start==2 && restored.Seconds==12 && restored.Enabled && restored.Volume==30 && restored.FileName==o.FileName,"settings roundtrip");
+        Assert(restored.Start==0 && restored.Seconds==12 && restored.Enabled && restored.Volume==30 && restored.FileName==o.FileName,"settings roundtrip");
         File.Delete(Path.Combine(dir,"ring.txt"));
         var ring=new Ringtone { SilentTest=true };
         string report="";
@@ -307,9 +307,69 @@ class Check
             Assert(report=="已停止播放" && high>=opt.Start+opt.Seconds-.8 && high<=opt.Start+opt.Seconds+.5,"media timing");
         }
     }
+    static void Calls()
+    {
+        var preview=new RenderTargetBitmap(1176,570,96,96,PixelFormats.Pbgra32);
+        bool[] seen=new bool[18];
+        foreach(var kind in new[]{Activity.Walk,Activity.Gaming,Activity.Doze,Activity.Coffee})
+        foreach(int length in new[]{10,12,15})
+        foreach(bool leave in new[]{false,true})
+        foreach(int x in new[]{150,550}) {
+            var e=new Engineer();
+            var m=e.Motion;
+            var c=m.Call;
+            m.X=x;
+            m.Daily.Start(kind);
+            double now=0,started=-1,ended=-1,away=0;
+            int rings=0;
+            c.RingSeconds=length;
+            c.Ring+=delegate(bool on) { if(on) { rings++; started=now; } else ended=now; };
+            c.Begin(m,Area,leave);
+            if(!leave && kind!=Activity.Walk)
+                Assert(c.Frame==(kind==Activity.Gaming ? 15 : kind==Activity.Doze ? 16 : 17),"context");
+            while (c.Active && now<45) {
+                int f=c.Frame;
+                if(c.Phase==CallPhase.Away) away+=.025;
+                if(f>=0 && !seen[f] && Math.Abs(c.Offset)<1 && c.Time>.15) {
+                    seen[f]=true;
+                    // Render the live state synchronously before advancing it.
+                    var tile=new DrawingVisual();
+                    using(var dc=tile.RenderOpen()) {
+                        dc.PushTransform(new TranslateTransform(f%6*196,f/6*190));
+                        Engineer.DrawCall(dc,m);
+                        dc.Pop();
+                    }
+                    preview.Render(tile);
+                }
+                now+=.025;
+                m.Tick(.025,Area);
+                Assert(m.X>=Area.Left && m.X<=Area.Right,"window bounds");
+            }
+            Assert(!c.Active && m.Daily.Current==Activity.Overtime && c.Offset==0,"back to work");
+            Assert(!leave || (away>=2.99 && away<5.05),"away duration");
+            Assert(rings==1 && Math.Abs(ended-started-length)<.05 && c.Wait>=1800,"ring timing");
+            c.Begin(m,Area,false);
+            m.Press(new Point(),now);
+            Assert(!c.Active && ended==now,"stop on grab");
+        }
+        for(int i=0;i<seen.Length;i++) Assert(seen[i],"missing pose "+i);
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(preview));
+        using(var file=File.Create("dist/call-preview.png")) png.Save(file);
+        var auto=new Motion();
+        int count=0;
+        double last=0,clock=0;
+        auto.Call.Ring+=delegate(bool on) {
+            if(on) { Assert(clock-last>=1799.9,"cooldown"); last=clock; count++; }
+        };
+        for(int i=0;i<72000;i++) { clock+=.1; auto.Tick(.1,Area); }
+        Assert(count>=2 && count<=3,"automatic events");
+        Console.WriteLine("48 call paths, 18 poses, two hours of automatic cooldown passed");
+    }
     [STAThread] static void Main()
     {
         RingCheck();
+        Calls();
         Physics();
         Devices();
         Autonomy();

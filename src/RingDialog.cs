@@ -48,7 +48,7 @@ sealed class RingDialog : Window
         volume.Value=o.Volume;
         length.Value=o.Seconds;
         UpdateValues();
-        status.Text=path!="" && !o.HasFile ? "找不到自訂音檔，將使用預設鈴聲。" : "只有按下試聽才會播放，日常活動保持安靜。";
+        status.Text=path!="" && !o.HasFile ? "找不到自訂音檔，將使用預設鈴聲。" : "只有來電和試聽會播放，日常活動保持安靜。";
     }
     void UpdateValues()
     {

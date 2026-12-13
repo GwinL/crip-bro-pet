@@ -9,6 +9,7 @@ sealed class Motion : Walk
     // Position is the window's left edge and height above the work area floor, in DIPs.
     public double Height, Age, VX, VY, Pulse;
     public bool Paused, Pressed;
+    public readonly CompanyCall Call=new CompanyCall();
     public readonly Routine Daily = new Routine();
     public double CrutchTime { get; private set; }
     public const double Recovery = 8;
@@ -28,6 +29,10 @@ sealed class Motion : Walk
 
     public void Press(Point point, double time)
     {
+        if (Call.Active) {
+            Call.Cancel();
+            Daily.Start(Activity.Walk);
+        }
         start = point;
         originX = X;
         originHeight = Height;
@@ -97,7 +102,7 @@ sealed class Motion : Walk
                         CrutchTime = Math.Max(0, CrutchTime-dt);
                         double cycle = (Recovery-CrutchTime)*2*Math.PI/1.04;
                         Advance(dt*(.50+.32*Math.Sin(cycle)),area.Left,area.Right);
-                    } else {
+                    } else if (!Call.Advance(this,dt,area)) {
                         Daily.Tick(dt);
                         if (Daily.Current==Activity.Walk) Advance(dt,area.Left,area.Right);
                     }
