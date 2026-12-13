@@ -67,9 +67,77 @@ class Check
         e.UpdateLayout();
         target.Render(e);
     }
+    static void Autonomy()
+    {
+        var r=new Routine(new Random(42));
+        var previous=r.Current;
+        int[] seen=new int[4];
+        int lastCup=-1000;
+        for(int i=0;i<36000;i++) {
+            int before=r.Cups;
+            double age=r.Elapsed;
+            r.Tick(.1);
+            if (r.Elapsed<age) {
+                Assert(previous!=r.Current,"adjacent activities");
+                previous=r.Current;
+                seen[(int)previous]++;
+            }
+            if (r.Cups>before) {
+                Assert(i-lastCup>=300,"coffee cooldown");
+                lastCup=i;
+            }
+        }
+        foreach(int count in seen) Assert(count>0,"unreachable action");
+        Console.WriteLine("Simulated hour: {0} changes, {1} cups",seen[0]+seen[1]+seen[2]+seen[3],r.Cups);
+        var m = new Motion { X=200 };
+        m.Daily.Start(Activity.Coffee);
+        m.Tick(m.Daily.Duration*.4,Area);
+        m.Paused=true;
+        double elapsed=m.Daily.Elapsed;
+        m.Tick(5,Area);
+        Assert(m.X==200 && m.Daily.Elapsed==elapsed,"pause");
+        m.Paused=false;
+        m.Press(new Point(),0);
+        m.Release(new Point(),.1,Area,false);
+        m.Tick(1,Area);
+        Assert(m.Daily.Cups==0 && m.Daily.Current==Activity.Walk,"interrupted cup");
+        m.Daily.Start(Activity.Coffee);
+        m.Tick(m.Daily.Duration*.65,Area);
+        m.Tick(.1,Area);
+        Assert(m.Daily.Cups==1,"count once");
+        m.Daily.Start(Activity.Daze);
+        m.Press(new Point(),0);
+        m.Move(new Point(100,-100),.1,Area);
+        Assert(m.Dragging && m.Height==100,"interrupt daze");
+    }
+
+    static void Preview()
+    {
+        var result=new RenderTargetBitmap(784,570,96,96,PixelFormats.Pbgra32);
+        double[] times={0,.3,.67,.9,.14,.45,.74,.98,.2,.33,.53,.84};
+        for(int i=0;i<12;i++) {
+            var e=new Engineer();
+            var r=e.Motion.Daily;
+            e.Motion.Direction=-1;
+            r.Start((Activity)(1+i/4));
+            if(i==3) {
+                while(!r.Blinking) r.Tick(.02);
+            } else {
+                double target=times[i]*r.Duration;
+                while (r.Elapsed<target) r.Tick(.02);
+                while (r.Blinking && i<3) r.Tick(.02);
+            }
+            Draw(result,e,i);
+        }
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(result));
+        using(var file=File.Create("dist/daily-preview.png")) png.Save(file);
+    }
     [STAThread] static void Main()
     {
         Physics();
+        Autonomy();
+        Preview();
         var result = new RenderTargetBitmap(784,760,96,96,PixelFormats.Pbgra32);
         for(int i=0;i<16;i++) {
             var e=new Engineer();

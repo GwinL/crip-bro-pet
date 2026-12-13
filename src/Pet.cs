@@ -43,6 +43,44 @@ sealed class Engineer : FrameworkElement
         return sprite;
     }
 
+    static readonly BitmapSource[] daily = DailyFrames();
+    static BitmapSource[] DailyFrames()
+    {
+        var sheet=Load("daily.png");
+        var frames=new BitmapSource[9];
+        int[] center={235,627,1019};
+        for(int i=0;i<9;i++)
+            frames[i]=Crop(sheet,center[i%3]-134,i/3*418,268,412);
+        return frames;
+    }
+
+    static void DrawDaily(DrawingContext dc,Motion m)
+    {
+        var r=m.Daily;
+        int index=r.Frame;
+        // The final sip frames face the opposite way. Keep the cup on the same side.
+        bool mirror=(m.Direction>0) != (index>=7);
+        double breath=Math.Sin(r.Elapsed*2.3);
+        double h=159+1.25*breath;
+        if (index==8) h+=1.8*Math.Sin((r.Progress-.4)*Math.PI/.23);
+        if (index==5) h-=2;
+        dc.DrawEllipse(Shadow,null,new Point(98,181),40,4);
+        dc.PushTransform(new TranslateTransform(98,180));
+        dc.PushTransform(new ScaleTransform(mirror ? -1 : 1,1));
+        var box=new Rect(-52,-h,104,h);
+        dc.DrawImage(daily[index],box);
+        if (mirror && index!=6) {
+            // Keep jacket embroidery legible.
+            double logoX=18;
+            dc.PushClip(new RectangleGeometry(new Rect(logoX-6,-h*.47-3,12,6)));
+            dc.PushTransform(new ScaleTransform(-1,1,logoX,0));
+            dc.DrawImage(daily[index],box);
+            dc.Pop();
+            dc.Pop();
+        }
+        dc.Pop();
+        dc.Pop();
+    }
     static readonly BitmapSource[] reaction = {
         Crop(fall,52,0,498,616), Crop(fall,600,150,654,390),
         Crop(fall,40,668,560,581), Crop(fall,710,628,475,626)
@@ -129,6 +167,9 @@ sealed class Engineer : FrameworkElement
                 double phase = ((Motion.Recovery-m.CrutchTime)/1.04)%1;
                 pose = recovery[(int)(phase*4)];
                 height = 158 + 3*Math.Sin(phase*2*Math.PI);
+            } else if (m.Daily.Current!=Activity.Walk) {
+                DrawDaily(dc,m);
+                return;
             } else {
                 striding = m.Turn == 0;
                 if (striding) pose = steps[(int)(m.Phase*steps.Length)];
@@ -222,10 +263,10 @@ sealed class Pet : Window
         Top = area.Bottom - Height;
 
         var menu = new ContextMenu();
-        var pause = new MenuItem {Header="暫停走路"};
+        var pause = new MenuItem {Header="暫停自主活動"};
         pause.Click += delegate {
             sprite.Motion.Paused = !sprite.Motion.Paused;
-            pause.Header = sprite.Motion.Paused ? "繼續走路" : "暫停走路";
+            pause.Header = sprite.Motion.Paused ? "繼續自主活動" : "暫停自主活動";
         };
         var quit = new MenuItem {Header="關閉瘸哥"};
         quit.Click += delegate { Close(); };
@@ -238,7 +279,15 @@ sealed class Pet : Window
             double elapsed = Math.Min(now-last,.1);
             last = now;
             if (menu.IsOpen) return;
-            sprite.Motion.Tick(elapsed,Limits());
+            var m=sprite.Motion;
+            bool quiet=m.State==ActionState.Walk && m.CrutchTime<=0 && m.Daily.Current!=Activity.Walk;
+            bool stopped=m.Paused && m.State==ActionState.Walk;
+            var interval=TimeSpan.FromMilliseconds(stopped ? 200 : quiet ? 50 : 25);
+            if (timer.Interval!=interval) timer.Interval=interval;
+            Rect limits=Limits();
+            if (stopped && !m.Pressed && m.X>=limits.Left && m.X<=limits.Right &&
+                Top==SystemParameters.WorkArea.Bottom-Height) return;
+            m.Tick(elapsed,limits);
             Display();
         };
         Loaded += delegate { clock.Restart(); timer.Start(); };

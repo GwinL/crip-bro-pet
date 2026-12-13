@@ -4,3 +4,5 @@
 *.pdb
 *.exe
 Thumbs.db
+/private/
+*.mp3

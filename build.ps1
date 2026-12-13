@@ -4,11 +4,11 @@ Push-Location $PSScriptRoot
 try {
     $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
     New-Item -ItemType Directory -Force .\dist | Out-Null
-    $flags = @("/lib:$framework\WPF","/r:System.Xaml.dll","/r:WindowsBase.dll","/r:PresentationCore.dll","/r:PresentationFramework.dll","/resource:design\v2\engineer-master.png,engineer.png","/resource:design\v2\fall.png,fall.png","/resource:design\v2\crutches.png,crutches.png","/resource:design\v2\walk.png,walk.png")
-    & "$framework\csc.exe" /nologo /optimize+ /codepage:65001 /target:winexe @flags /out:.\dist\CripBroPet.exe src\Motion.cs src\Walk.cs src\Pet.cs
+    $flags = @("/lib:$framework\WPF","/r:System.Xaml.dll","/r:WindowsBase.dll","/r:PresentationCore.dll","/r:PresentationFramework.dll","/resource:design\v2\engineer-master.png,engineer.png","/resource:design\v2\fall.png,fall.png","/resource:design\v2\crutches.png,crutches.png","/resource:design\v2\walk.png,walk.png","/resource:design\v2\daily.png,daily.png")
+    & "$framework\csc.exe" /nologo /optimize+ /codepage:65001 /target:winexe @flags /out:.\dist\CripBroPet.exe src\Routine.cs src\Motion.cs src\Walk.cs src\Pet.cs
     if ($LASTEXITCODE) { throw 'Pet build failed' }
     if ($Test) {
-        & "$framework\csc.exe" /nologo /codepage:65001 @flags /main:Check /out:.\dist\PetCheck.exe src\Motion.cs src\Walk.cs src\Pet.cs tools\Check.cs
+        & "$framework\csc.exe" /nologo /codepage:65001 @flags /main:Check /out:.\dist\PetCheck.exe src\Routine.cs src\Motion.cs src\Walk.cs src\Pet.cs tools\Check.cs
         if ($LASTEXITCODE) { throw "Test build failed" }
         & .\dist\PetCheck.exe
         if ($LASTEXITCODE) { throw "Pet test failed" }

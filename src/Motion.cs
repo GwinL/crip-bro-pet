@@ -9,6 +9,7 @@ sealed class Motion : Walk
     // Position is the window's left edge and height above the work area floor, in DIPs.
     public double Height, Age, VX, VY, Pulse;
     public bool Paused, Pressed;
+    public readonly Routine Daily = new Routine();
     public double CrutchTime { get; private set; }
     public const double Recovery = 8;
     public ActionState State;
@@ -18,7 +19,12 @@ sealed class Motion : Walk
     bool hard;
     readonly Queue<Tuple<double, Point>> samples = new Queue<Tuple<double, Point>>();
 
-    void Enter(ActionState state) { State = state; Age = 0; }
+    void Enter(ActionState state)
+    {
+        if (state == ActionState.Walk) Daily.Start(Activity.Walk);
+        State = state;
+        Age = 0;
+    }
 
     public void Press(Point point, double time)
     {
@@ -85,7 +91,10 @@ sealed class Motion : Walk
                         CrutchTime = Math.Max(0, CrutchTime-dt);
                         double cycle = (Recovery-CrutchTime)*2*Math.PI/1.04;
                         Advance(dt*(.50+.32*Math.Sin(cycle)),area.Left,area.Right);
-                    } else Advance(dt,area.Left,area.Right);
+                    } else {
+                        Daily.Tick(dt);
+                        if (Daily.Current==Activity.Walk) Advance(dt,area.Left,area.Right);
+                    }
                 }
                 break;
             case ActionState.Air:
