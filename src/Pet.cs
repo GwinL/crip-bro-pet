@@ -248,6 +248,13 @@ sealed class Pet : Window
     }
 
 
+    void AddAction(MenuItem group,string label,Activity kind)
+    {
+        var item=new MenuItem {Header=label};
+        item.Click+=delegate { sprite.Motion.Daily.Interrupt(kind); Display(); };
+        group.Items.Add(item);
+    }
+
     Pet()
     {
         Title = "瘸哥桌寵";
@@ -270,21 +277,39 @@ sealed class Pet : Window
             sprite.Motion.Paused = !sprite.Motion.Paused;
             pause.Header = sprite.Motion.Paused ? "繼續自主活動" : "暫停自主活動";
         };
-        var actions = new MenuItem {Header="指定動作"};
-        foreach(Activity kind in new[]{Activity.Phone,Activity.Gaming,Activity.Overtime,Activity.Doze}) {
-            var item=new MenuItem { Header=kind==Activity.Phone ? "偷滑手機" :
-                kind==Activity.Gaming ? "打電動" : kind==Activity.Overtime ? "加班" : "打個瞌睡" };
-            Activity selected=kind;
-            item.Click += delegate { sprite.Motion.Daily.Interrupt(selected); Display(); };
-            actions.Items.Add(item);
-        }
+        var daily=new MenuItem {Header="日常動作"};
+        var tired=new MenuItem {Header="疲勞動作"};
+        var fun=new MenuItem {Header="娛樂與工作"};
+        AddAction(daily,"散步",Activity.Walk);
+        AddAction(daily,"待機張望",Activity.Idle);
+        AddAction(daily,"發呆",Activity.Daze);
+        AddAction(daily,"喝咖啡",Activity.Coffee);
+        AddAction(daily,"偷滑手機",Activity.Phone);
+        AddAction(tired,"打哈欠",Activity.Yawn);
+        AddAction(tired,"打個瞌睡",Activity.Doze);
+        AddAction(tired,"突然驚醒",Activity.Wake);
+        AddAction(tired,"伸懶腰",Activity.Stretch);
+        AddAction(fun,"打電動",Activity.Gaming);
+        AddAction(fun,"加班",Activity.Overtime);
         menu.Opened += delegate {
             var m=sprite.Motion;
-            actions.IsEnabled=!m.Paused && !m.Pressed && m.State==ActionState.Walk && m.CrutchTime<=0;
+            daily.IsEnabled=tired.IsEnabled=fun.IsEnabled=
+                !m.Paused && !m.Pressed && m.State==ActionState.Walk && m.CrutchTime<=0;
+        };
+        var settings=new MenuItem {Header="手機鈴聲…"};
+        settings.Click+=delegate {
+            timer.Stop();
+            try { new RingDialog {Owner=this}.ShowDialog(); }
+            finally { timer.Start(); }
         };
         var quit = new MenuItem {Header="關閉瘸哥"};
         quit.Click += delegate { Close(); };
-        menu.Items.Add(actions);
+        menu.Items.Add(new MenuItem {Header="瘸哥桌寵  v0.3.3",IsEnabled=false});
+        menu.Items.Add(daily);
+        menu.Items.Add(tired);
+        menu.Items.Add(fun);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(settings);
         menu.Items.Add(pause);
         menu.Items.Add(quit);
         ContextMenu = menu;

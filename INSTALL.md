@@ -21,3 +21,5 @@
 ## 移除
 
 右鍵點瘸哥，選「關閉瘸哥」，刪除執行檔及自己建立的捷徑即可。
+
+手機鈴聲的設定檔與預設音訊分別位於 `%LOCALAPPDATA%\CripBroPet\ring.txt` 和 `%LOCALAPPDATA%\CripBroPet\chime.wav`。移除時可一併刪除這兩個檔案。自訂音檔仍在原位置。

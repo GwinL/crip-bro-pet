@@ -257,8 +257,59 @@ class Check
         png.Frames.Add(BitmapFrame.Create(result));
         using(var file=File.Create("dist/devices-preview.png")) png.Save(file);
     }
+    static void RingCheck()
+    {
+        var o=new RingOptions { FileName=Path.GetFullPath("private/ringtone.mp3"), Start=2, Seconds=12, Volume=30 };
+        var dir=Path.Combine("dist","ring-test");
+        o.Save(dir);
+        var restored=RingOptions.Load(dir);
+        Assert(restored.Start==2 && restored.Seconds==12 && restored.Enabled && restored.Volume==30 && restored.FileName==o.FileName,"settings roundtrip");
+        File.Delete(Path.Combine(dir,"ring.txt"));
+        var ring=new Ringtone { SilentTest=true };
+        string report="";
+        ring.Status+=delegate(string s) { report=s; };
+        restored.Enabled=false;
+        ring.Play(restored);
+        Assert(report=="鈴聲已靜音","mute");
+        var panel=new RingDialog(o);
+        var root=(FrameworkElement)panel.Content;
+        var background=new System.Windows.Controls.Border {Background=Brushes.White};
+        panel.Content=null;
+        background.Child=root;
+        root=background;
+        root.Measure(new Size(420,410));
+        root.Arrange(new Rect(0,0,420,410));
+        root.UpdateLayout();
+        var output=new RenderTargetBitmap(420,410,96,96,PixelFormats.Pbgra32);
+        output.Render(root);
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(output));
+        using(var file=File.Create("dist/settings.png")) png.Save(file);
+        panel.Close();
+        if(Environment.GetEnvironmentVariable("PET_MEDIA_TEST")!="1") return;
+        ring.Status+=delegate(string s){ Console.WriteLine(s); };
+        foreach(var opt in new[]{new RingOptions {Seconds=10,FileName="missing.wav"},o}) {
+            var frame=new System.Windows.Threading.DispatcherFrame();
+            var timer=new System.Windows.Threading.DispatcherTimer {Interval=TimeSpan.FromMilliseconds(100)};
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            double high=0;
+            report="";
+            timer.Tick+=delegate {
+                high=Math.Max(high,ring.Position);
+                if(report=="已停止播放" || report.StartsWith("無法") || watch.Elapsed.TotalSeconds>18) frame.Continue=false;
+            };
+            Console.WriteLine(opt.HasFile ? "MP3" : "Fallback WAV");
+            ring.Play(opt);
+            timer.Start();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            timer.Stop();
+            Console.WriteLine("Elapsed {0:F1}s, reached {1:F1}s",watch.Elapsed.TotalSeconds,high);
+            Assert(report=="已停止播放" && high>=opt.Start+opt.Seconds-.8 && high<=opt.Start+opt.Seconds+.5,"media timing");
+        }
+    }
     [STAThread] static void Main()
     {
+        RingCheck();
         Physics();
         Devices();
         Autonomy();
