@@ -168,7 +168,8 @@ sealed partial class Engineer : FrameworkElement
                 pose = recovery[(int)(phase*4)];
                 height = 158 + 3*Math.Sin(phase*2*Math.PI);
             } else if (m.Daily.Current!=Activity.Walk) {
-                if (m.Daily.Current>=Activity.Yawn) DrawFatigue(dc,m);
+                if (m.Daily.Current>=Activity.Phone) DrawDevice(dc,m);
+                else if (m.Daily.Current>=Activity.Yawn) DrawFatigue(dc,m);
                 else DrawDaily(dc,m);
                 return;
             } else {
@@ -269,15 +270,21 @@ sealed class Pet : Window
             sprite.Motion.Paused = !sprite.Motion.Paused;
             pause.Header = sprite.Motion.Paused ? "繼續自主活動" : "暫停自主活動";
         };
-        var nap = new MenuItem {Header="打個瞌睡"};
+        var actions = new MenuItem {Header="指定動作"};
+        foreach(Activity kind in new[]{Activity.Phone,Activity.Gaming,Activity.Overtime,Activity.Doze}) {
+            var item=new MenuItem { Header=kind==Activity.Phone ? "偷滑手機" :
+                kind==Activity.Gaming ? "打電動" : kind==Activity.Overtime ? "加班" : "打個瞌睡" };
+            Activity selected=kind;
+            item.Click += delegate { sprite.Motion.Daily.Interrupt(selected); Display(); };
+            actions.Items.Add(item);
+        }
         menu.Opened += delegate {
             var m=sprite.Motion;
-            nap.IsEnabled=!m.Paused && !m.Pressed && m.State==ActionState.Walk && m.CrutchTime<=0;
+            actions.IsEnabled=!m.Paused && !m.Pressed && m.State==ActionState.Walk && m.CrutchTime<=0;
         };
-        nap.Click += delegate { sprite.Motion.Daily.Start(Activity.Doze); Display(); };
         var quit = new MenuItem {Header="關閉瘸哥"};
         quit.Click += delegate { Close(); };
-        menu.Items.Add(nap);
+        menu.Items.Add(actions);
         menu.Items.Add(pause);
         menu.Items.Add(quit);
         ContextMenu = menu;

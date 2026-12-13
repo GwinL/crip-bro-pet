@@ -1,6 +1,6 @@
 using System;
 
-enum Activity { Walk, Idle, Daze, Coffee, Yawn, Doze, Wake, Stretch }
+enum Activity { Walk, Idle, Daze, Coffee, Yawn, Doze, Wake, Stretch, Phone, Caught, Gaming, Overtime }
 
 // This clock advances only during autonomous play, never during physics or recovery.
 sealed class Routine
@@ -24,11 +24,16 @@ sealed class Routine
         new Choice(Activity.Yawn,8,3.8,5.2),
         new Choice(Activity.Doze,10,10,25),
         new Choice(Activity.Wake,0,3.1,3.6),
-        new Choice(Activity.Stretch,6,4.5,6)
+        new Choice(Activity.Stretch,6,4.5,6),
+        new Choice(Activity.Phone,10,8,20),
+        new Choice(Activity.Caught,0,2.2,2.6),
+        new Choice(Activity.Gaming,10,10,25),
+        new Choice(Activity.Overtime,5,12,21)
     };
     readonly Random rng;
     double clock, blinkAt, blinkEnd;
     bool swallowed;
+    public bool Won { get; private set; }
     double alertUntil;
     public bool Caffeinated { get { return clock<alertUntil; } }
     public Activity Current { get; private set; }
@@ -50,6 +55,7 @@ sealed class Routine
     {
         Choice action=options[(int)kind];
         Current=kind;
+        Won=kind==Activity.Gaming && rng.Next(100)<30;
         Elapsed=blinkEnd=0;
         blinkAt=1.2+rng.NextDouble()*2;
         Duration=action.Min+rng.NextDouble()*(action.Max-action.Min);
@@ -65,6 +71,14 @@ sealed class Routine
 
     void Next()
     {
+        if (Current==Activity.Caught) { Start(Activity.Walk); return; }
+        if (Current==Activity.Phone && rng.Next(100)<35) { Start(Activity.Gaming); return; }
+        if (Current==Activity.Gaming && rng.Next(100)<40) { Start(Activity.Stretch); return; }
+        if (Current==Activity.Overtime) {
+            int roll=rng.Next(100);
+            if (roll<40 && Weight(options[(int)Activity.Coffee])>0) { Start(Activity.Coffee); return; }
+            if (roll<75) { Start(Activity.Yawn); return; }
+        }
         if (Current==Activity.Doze) {
             Start(rng.Next(100)<70 ? Activity.Wake : Activity.Stretch);
             return;
@@ -88,6 +102,33 @@ sealed class Routine
         }
     }
 
+    // Non-physical interruptions, including future incoming calls, replace the current routine.
+    public void Interrupt(Activity next) { Start(next); }
+
+    public int DeviceFrame
+    {
+        get {
+            double p=Progress;
+            switch(Current) {
+                case Activity.Phone:
+                    if (p<.09 || p>.93) return 0;
+                    if (p<.17 || p>.85) return 1;
+                    return (p>.38 && p<.55 || p>.72 && p<.81) ? 3 : 2;
+                case Activity.Caught: return Elapsed<.44 ? 4 : 5;
+                case Activity.Gaming:
+                    if (Elapsed<1.25) return 0;
+                    if (Duration-Elapsed<3) return Won ? 3 : Duration-Elapsed>1.6 ? 4 : 5;
+                    return (Elapsed%3.4>2.5 || p>.63) ? 2 : 1;
+                case Activity.Overtime:
+                    if (p<.09) return 0;
+                    if (p<.36) return 1;
+                    if (p<.52 || (p>.63 && p<.78)) return 2;
+                    if (p<=.63) return 3;
+                    return p<.92 ? 4 : 5;
+                default: throw new InvalidOperationException();
+            }
+        }
+    }
     public int FatigueFrame
     {
         get {

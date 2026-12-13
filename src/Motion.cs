@@ -69,7 +69,9 @@ sealed class Motion : Walk
             Enter(ActionState.Air);
         } else if (!cancel) {
             if (State==ActionState.Walk && CrutchTime<=0 && Daily.Current==Activity.Doze) {
-                Daily.Start(Activity.Wake);
+                Daily.Interrupt(Activity.Wake);
+            } else if (State==ActionState.Walk && CrutchTime<=0 && Daily.Current==Activity.Phone) {
+                Daily.Interrupt(Activity.Caught);
             } else {
                 Pulse = .42;
                 if (State == ActionState.Walk || State == ActionState.Smile) Enter(ActionState.Smile);

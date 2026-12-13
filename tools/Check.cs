@@ -87,7 +87,7 @@ class Check
                 lastCup=i;
             }
         }
-        foreach(int count in seen) Assert(count>0,"unreachable action");
+        for(int i=0;i<seen.Length;i++) Assert(i==(int)Activity.Caught ? seen[i]==0 : seen[i]>0,"activity reachability");
         Console.WriteLine("Simulated hour: {0} changes, {1} cups",System.Linq.Enumerable.Sum(seen),r.Cups);
         var m = new Motion { X=200 };
         m.Daily.Start(Activity.Coffee);
@@ -192,9 +192,75 @@ class Check
         png.Frames.Add(BitmapFrame.Create(result));
         using(var file=File.Create("dist/fatigue-preview.png")) png.Save(file);
     }
+    static void Devices()
+    {
+        var r=new Routine(new Random(32));
+        int wins=0, phoneGame=0, stretch=0, coffees=0, yawns=0;
+        for(int i=0;i<1000;i++) {
+            r.Start(Activity.Phone);
+            r.Tick(r.Duration);
+            if(r.Current==Activity.Gaming) phoneGame++;
+            r.Start(Activity.Gaming);
+            bool victory=r.Won;
+            if(victory) wins++;
+            r.Tick(r.Duration-2);
+            Assert(r.DeviceFrame==(victory ? 3 : 4),"game result");
+            r.Tick(1);
+            Assert(r.DeviceFrame==(victory ? 3 : 5),"game ending");
+            r.Tick(1.01);
+            if(r.Current==Activity.Stretch) stretch++;
+            r.Start(Activity.Overtime);
+            r.Tick(r.Duration);
+            if(r.Current==Activity.Coffee) coffees++;
+            if(r.Current==Activity.Yawn) yawns++;
+        }
+        Assert(wins>250 && wins<350 && stretch>350 && phoneGame>300 && coffees>350 && yawns>300,"links");
+        Console.WriteLine("1000 trials: wins {0}, phone to game {1}, stretch {2}, coffee {3}, yawn {4}",wins,phoneGame,stretch,coffees,yawns);
+        foreach(var kind in new[]{Activity.Phone,Activity.Caught,Activity.Gaming,Activity.Overtime}) {
+            var m=new Motion { X=220 };
+            m.Daily.Start(kind);
+            m.Paused=true;
+            m.Tick(2,Area);
+            Assert(m.Daily.Elapsed==0,"device pause");
+            m.Paused=false;
+            if(kind==Activity.Phone) {
+                m.Tick(m.Daily.Duration*.4,Area);
+                m.Press(new Point(),0);
+                m.Release(new Point(),.1,Area,false);
+                Assert(m.Daily.Current==Activity.Caught && m.Daily.DeviceFrame==4,"caught");
+                m.Tick(.6,Area);
+                Assert(m.Daily.DeviceFrame==5,"hide");
+                m.Daily.Start(kind);
+            }
+            m.Press(new Point(),1);
+            m.Move(new Point(100,-110),1.1,Area);
+            Assert(m.Dragging && m.Height==110,"drag while using device");
+        }
+        var result=new RenderTargetBitmap(1176,570,96,96,PixelFormats.Pbgra32);
+        double[] phases={.04,.12,.27,.45,.02,.6, 0,.22,.65,0,0,0, .03,.24,.42,.57,.83,.96};
+        for(int i=0;i<18;i++) {
+            var e=new Engineer();
+            var daily=e.Motion.Daily;
+            var kind=i<4 ? Activity.Phone : i<6 ? Activity.Caught : i<12 ? Activity.Gaming : Activity.Overtime;
+            daily.Start(kind);
+            if(i>=9 && i<=11) {
+                while(daily.Won!=(i==9)) daily.Start(kind);
+                daily.Tick(daily.Duration-(i==10 ? 2 : .9));
+            } else daily.Tick(daily.Duration*phases[i]);
+            Assert(daily.DeviceFrame==i%6,"preview frame "+i);
+            e.Measure(new Size(196,190));
+            e.Arrange(new Rect(i%6*196,i/6*190,196,190));
+            e.UpdateLayout();
+            result.Render(e);
+        }
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(result));
+        using(var file=File.Create("dist/devices-preview.png")) png.Save(file);
+    }
     [STAThread] static void Main()
     {
         Physics();
+        Devices();
         Autonomy();
         Sleep();
         Preview();
