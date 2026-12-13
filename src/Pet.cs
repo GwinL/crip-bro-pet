@@ -9,7 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-sealed class Engineer : FrameworkElement
+sealed partial class Engineer : FrameworkElement
 {
     static readonly Brush Shadow = new SolidColorBrush(Color.FromArgb(60,15,19,34));
     static readonly BitmapSource master = Load("engineer.png");
@@ -168,7 +168,8 @@ sealed class Engineer : FrameworkElement
                 pose = recovery[(int)(phase*4)];
                 height = 158 + 3*Math.Sin(phase*2*Math.PI);
             } else if (m.Daily.Current!=Activity.Walk) {
-                DrawDaily(dc,m);
+                if (m.Daily.Current>=Activity.Yawn) DrawFatigue(dc,m);
+                else DrawDaily(dc,m);
                 return;
             } else {
                 striding = m.Turn == 0;
@@ -268,8 +269,15 @@ sealed class Pet : Window
             sprite.Motion.Paused = !sprite.Motion.Paused;
             pause.Header = sprite.Motion.Paused ? "繼續自主活動" : "暫停自主活動";
         };
+        var nap = new MenuItem {Header="打個瞌睡"};
+        menu.Opened += delegate {
+            var m=sprite.Motion;
+            nap.IsEnabled=!m.Paused && !m.Pressed && m.State==ActionState.Walk && m.CrutchTime<=0;
+        };
+        nap.Click += delegate { sprite.Motion.Daily.Start(Activity.Doze); Display(); };
         var quit = new MenuItem {Header="關閉瘸哥"};
         quit.Click += delegate { Close(); };
+        menu.Items.Add(nap);
         menu.Items.Add(pause);
         menu.Items.Add(quit);
         ContextMenu = menu;
@@ -280,7 +288,7 @@ sealed class Pet : Window
             last = now;
             if (menu.IsOpen) return;
             var m=sprite.Motion;
-            bool quiet=m.State==ActionState.Walk && m.CrutchTime<=0 && m.Daily.Current!=Activity.Walk;
+            bool quiet=m.State==ActionState.Walk && m.CrutchTime<=0 && m.Daily.Current!=Activity.Walk && m.Daily.Current!=Activity.Wake;
             bool stopped=m.Paused && m.State==ActionState.Walk;
             var interval=TimeSpan.FromMilliseconds(stopped ? 200 : quiet ? 50 : 25);
             if (timer.Interval!=interval) timer.Interval=interval;

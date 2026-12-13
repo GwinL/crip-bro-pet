@@ -71,7 +71,7 @@ class Check
     {
         var r=new Routine(new Random(42));
         var previous=r.Current;
-        int[] seen=new int[4];
+        int[] seen=new int[Enum.GetValues(typeof(Activity)).Length];
         int lastCup=-1000;
         for(int i=0;i<36000;i++) {
             int before=r.Cups;
@@ -88,7 +88,7 @@ class Check
             }
         }
         foreach(int count in seen) Assert(count>0,"unreachable action");
-        Console.WriteLine("Simulated hour: {0} changes, {1} cups",seen[0]+seen[1]+seen[2]+seen[3],r.Cups);
+        Console.WriteLine("Simulated hour: {0} changes, {1} cups",System.Linq.Enumerable.Sum(seen),r.Cups);
         var m = new Motion { X=200 };
         m.Daily.Start(Activity.Coffee);
         m.Tick(m.Daily.Duration*.4,Area);
@@ -133,10 +133,70 @@ class Check
         png.Frames.Add(BitmapFrame.Create(result));
         using(var file=File.Create("dist/daily-preview.png")) png.Save(file);
     }
+    static void Sleep()
+    {
+        var m=new Motion { X=240 };
+        var r=m.Daily;
+        r.Start(Activity.Doze);
+        Assert(r.Duration>=10 && r.Duration<=25,"sleep duration");
+        m.Tick(2,Area);
+        m.Paused=true;
+        m.Tick(6,Area);
+        Assert(r.Elapsed==2 && m.X==240,"frozen sleep");
+        m.Paused=false;
+        m.Press(new Point(),0);
+        m.Release(new Point(1,2),.1,Area,false);
+        Assert(r.Current==Activity.Wake && r.FatigueFrame==6,"tap wake");
+        r.Start(Activity.Doze);
+        m.Press(new Point(),1);
+        m.Move(new Point(20,-30),1.1,Area);
+        Assert(m.Dragging && m.Height==30,"drag sleeper");
+
+        int normal=0,after=0,coffee=0;
+        var test=new Routine(new Random(17));
+        for(int i=0;i<1000;i++) {
+            test.Start(Activity.Yawn);
+            test.Tick(test.Duration);
+            if(test.Current==Activity.Doze) normal++;
+            test.Start(Activity.Wake);
+            test.Tick(test.Duration);
+            if(test.Current==Activity.Coffee) coffee++;
+            test.Start(Activity.Coffee);
+            test.Tick(test.Duration*.6);
+            Assert(test.Caffeinated,"coffee effect");
+            test.Start(Activity.Yawn);
+            test.Tick(test.Duration);
+            if(test.Current==Activity.Doze) after++;
+            test.Start(Activity.Wake);
+            test.Tick(test.Duration);
+            Assert(test.Current!=Activity.Coffee,"wake respects cooldown");
+            for(int j=0;j<5;j++) {
+                test.Start(Activity.Walk);
+                test.Tick(9);
+            }
+            Assert(!test.Caffeinated,"coffee wears off");
+        }
+        Assert(normal>550 && after<200 && coffee>550,"linked actions");
+        Console.WriteLine("1000 trials: doze {0}, caffeinated {1}, wake coffee {2}",normal,after,coffee);
+        var result=new RenderTargetBitmap(784,760,96,96,PixelFormats.Pbgra32);
+        double[] phases={.1,.32,.56,.85, .06,.15,.35,.6, .05,.34,.53,.94, .1,.32,.55,.95};
+        for(int i=0;i<16;i++) {
+            var e=new Engineer();
+            e.Motion.Direction=-1;
+            var routine=e.Motion.Daily;
+            routine.Start((Activity)(4+i/4));
+            routine.Tick(i/4==1 ? new[]{.55,1.7,3.5,5.1}[i%4] : routine.Duration*phases[i]);
+            Draw(result,e,i);
+        }
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(result));
+        using(var file=File.Create("dist/fatigue-preview.png")) png.Save(file);
+    }
     [STAThread] static void Main()
     {
         Physics();
         Autonomy();
+        Sleep();
         Preview();
         var result = new RenderTargetBitmap(784,760,96,96,PixelFormats.Pbgra32);
         for(int i=0;i<16;i++) {

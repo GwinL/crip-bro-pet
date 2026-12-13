@@ -68,8 +68,12 @@ sealed class Motion : Walk
             if (Math.Abs(VX)>80) Direction = Math.Sign(VX);
             Enter(ActionState.Air);
         } else if (!cancel) {
-            Pulse = .42;
-            if (State == ActionState.Walk || State == ActionState.Smile) Enter(ActionState.Smile);
+            if (State==ActionState.Walk && CrutchTime<=0 && Daily.Current==Activity.Doze) {
+                Daily.Start(Activity.Wake);
+            } else {
+                Pulse = .42;
+                if (State == ActionState.Walk || State == ActionState.Smile) Enter(ActionState.Smile);
+            }
         }
         Pressed = false;
         samples.Clear();
