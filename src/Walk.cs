@@ -1,21 +1,29 @@
 using System;
 
-internal sealed class Walk
+internal class Walk
 {
     public double X;
     public int Direction = 1;
     public double Phase { get; private set; }
+    public double Turn { get; private set; }
 
-    // Advance the stride by distance so feet keep pace at any frame rate.
+    // Step length controls the animation independently of the display frame rate.
     public void Advance(double seconds, double left, double right)
     {
         X = Math.Max(left, Math.Min(X, right));
         if (right <= left) return;
-        double next = X + Direction * 68 * Math.Min(seconds, 0.1);
+        if (Turn > 0) {
+            Turn = Math.Max(0,Turn-seconds);
+            return;
+        }
         double previous = X;
-        X = Math.Max(left, Math.Min(next, right));
-        if (X >= right) Direction = -1;
-        if (X <= left) Direction = 1;
-        Phase = (Phase + Math.Abs(X - previous) / 48) % 1;
+        double distance = Direction > 0 ? right-X : X-left;
+        double speed = 78 * Math.Min(1,.38 + distance/42);
+        X = Math.Max(left,Math.Min(right,X+Direction*speed*seconds));
+        if (X >= right || X <= left) {
+            Direction = X >= right ? -1 : 1;
+            Turn = .18;
+        }
+        Phase = (Phase + Math.Abs(X - previous) / 72) % 1;
     }
 }

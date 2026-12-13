@@ -4,79 +4,206 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
-
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 sealed class Engineer : FrameworkElement
 {
-    static readonly Rect Sheet = new Rect(0,0,1254,1254);
-    static readonly Geometry Upper = Geometry.Parse("M0,0 H1254 V945 L875,946 854,989 Q720,1015 616,1024 Q452,1003 375,952 L0,952 Z");
-    static readonly Geometry LeftLeg = Geometry.Parse("M300,946 L610,1015 613,1045 584,1090 580,1254 H300 Z");
-    static readonly Geometry RightLeg = Geometry.Parse("M610,1015 L864,966 910,1254 H584 L584,1090 613,1045 Z");
-    static readonly Geometry Logo = Geometry.Parse("M747,694 L839,689 841,728 748,732 Z");
-    readonly BitmapSource art;
-    readonly Brush pants = new SolidColorBrush(Color.FromRgb(28,31,49));
-    public readonly Walk Motion = new Walk();
+    static readonly Brush Shadow = new SolidColorBrush(Color.FromArgb(60,15,19,34));
+    static readonly BitmapSource master = Load("engineer.png");
+    static readonly BitmapSource fall = Load("fall.png");
+    static readonly BitmapSource sticks = Load("crutches.png");
+    static readonly BitmapSource walk = Load("walk.png");
+    public readonly Motion Motion = new Motion();
 
+    static BitmapSource Load(string name)
+    {
+        using (Stream input = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) {
+            var art = BitmapFrame.Create(input, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            // Ignore barely visible alpha noise so empty pixels pass clicks through.
+            var source = new FormatConvertedBitmap(art, PixelFormats.Bgra32, null, 0);
+            int stride = source.PixelWidth*4;
+            byte[] pixels = new byte[stride*source.PixelHeight];
+            source.CopyPixels(pixels,stride,0);
+            for (int i=3;i<pixels.Length;i+=4)
+                if (pixels[i]<96) pixels[i]=0;
+            var bitmap = BitmapSource.Create(source.PixelWidth,source.PixelHeight,96,96,
+                PixelFormats.Bgra32,null,pixels,stride);
+            bitmap.Freeze();
+            return bitmap;
+        }
+    }
+
+    static BitmapSource Crop(BitmapSource source,int x,int y,int w,int h)
+    {
+        var sprite = new CroppedBitmap(source,new Int32Rect(x,y,w,h));
+        sprite.Freeze();
+        return sprite;
+    }
+
+    static readonly BitmapSource[] reaction = {
+        Crop(fall,52,0,498,616), Crop(fall,600,150,654,390),
+        Crop(fall,40,668,560,581), Crop(fall,710,628,475,626)
+    };
+    static readonly BitmapSource[] recovery = {
+        Crop(sticks,46,0,520,619), Crop(sticks,674,0,520,619),
+        Crop(sticks,46,629,520,619), Crop(sticks,674,629,520,619)
+    };
+
+    // Anchor each pose at the belt and sole. Keep the cup in one hand throughout.
+    static readonly BitmapSource[] steps = {
+        Crop(walk,60,6,340,433), Crop(walk,503,6,340,433),
+        Crop(walk,946,6,340,433),
+        Crop(walk,1390,448,340,433), Crop(walk,503,448,340,433),
+        Crop(walk,946,448,340,433)
+    };
+    static readonly Geometry Trousers = Geometry.Parse("M0,333 L105,333 118,307 220,307 233,345 340,345 V433 H0 Z");
+    static readonly Geometry Torso = Geometry.Parse("M0,0 H340 V345 H233 L220,311 118,311 105,333 H0 Z");
+
+    // Lettering stays left-to-right when the body faces right.
+    static void DrawPose(DrawingContext dc, BitmapSource pose, Rect box, bool right)
+    {
+        dc.DrawImage(pose,box);
+        if (!right) return;
+        Rect patch;
+        if (pose==master) patch = new Rect(749,693,91,36);
+        else if (pose==steps[0]) patch = new Rect(176,221,37,16);
+        else if (pose==reaction[0]) patch = new Rect(281,305,46,26);
+        else if (pose==reaction[1]) patch = new Rect(320,266,48,28);
+        else if (pose==reaction[2]) patch = new Rect(302,261,49,28);
+        else if (pose==reaction[3]) patch = new Rect(280,322,55,28);
+        else if (pose==recovery[0]) patch = new Rect(264,248,39,28);
+        else if (pose==recovery[1]) patch = new Rect(264,245,40,26);
+        else if (pose==recovery[2]) patch = new Rect(257,249,44,26);
+        else patch = new Rect(261,245,44,27);
+        double scale = box.Height/pose.PixelHeight;
+        patch.Scale(scale,scale);
+        patch.Offset(box.X,box.Y);
+        dc.PushClip(new RectangleGeometry(patch));
+        dc.PushTransform(new ScaleTransform(-1,1,patch.X+patch.Width/2,0));
+        dc.DrawImage(pose,box);
+        dc.Pop();
+        dc.Pop();
+    }
+    void Stride(DrawingContext dc, BitmapSource legs, Rect box, double phase)
+    {
+        dc.PushTransform(new TranslateTransform(box.X,box.Y));
+        dc.PushTransform(new ScaleTransform(box.Width/340,box.Height/433));
+        Rect local = new Rect(0,0,340,433);
+        dc.PushClip(Trousers);
+        dc.DrawImage(legs,local);
+        dc.Pop();
+        dc.PushTransform(new RotateTransform(1.6*Math.Sin(phase*2*Math.PI),170,310));
+        dc.PushClip(Torso);
+        DrawPose(dc,steps[0],local,Motion.Direction>0);
+        for(int i=0;i<4;i++) dc.Pop();
+    }
     public Engineer()
     {
-        using (Stream input = Assembly.GetExecutingAssembly().GetManifestResourceStream("engineer.png"))
-            art = BitmapFrame.Create(input, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-        art.Freeze();
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
-    }
-
-    void Part(DrawingContext dc, Geometry clip)
-    {
-        dc.PushClip(clip);
-        dc.DrawImage(art, Sheet);
-        dc.Pop();
-    }
-
-    void Leg(DrawingContext dc, Geometry clip, double hip, double swing, double lift)
-    {
-        dc.PushTransform(new TranslateTransform(0,-lift));
-        dc.PushTransform(new RotateTransform(swing,hip,1000));
-        Part(dc,clip);
-        dc.Pop();
-        dc.Pop();
     }
 
     protected override void OnRender(DrawingContext dc)
     {
-        double angle = Motion.Phase * 2 * Math.PI;
-        double step = Math.Cos(angle), up = -Math.Sin(angle);
-        double bounce = 27 * up * up;
-        dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(55,15,19,34)),null,new Point(75,174),46,4);
-        dc.PushTransform(new TranslateTransform(75,10));
-        dc.PushTransform(new ScaleTransform(-Motion.Direction * .126,.126));
-        dc.PushTransform(new TranslateTransform(-627,0));
-        // Overlap the hips behind the jacket as each leg pivots.
-        dc.DrawEllipse(pants,null,new Point(619,975-bounce/2),202,66);
-        Leg(dc,RightLeg,720,-18*step,Math.Max(0,-up)*77);
-        Leg(dc,LeftLeg,505,18*step,Math.Max(0,up)*77);
-        dc.PushTransform(new TranslateTransform(0,-bounce));
-        dc.PushTransform(new RotateTransform(2.1*step,620,990));
-        Part(dc,Upper);
-        if (Motion.Direction > 0)
-        {
-            // Keep the lettering readable after turning around.
-            dc.PushTransform(new ScaleTransform(-1,1,794,711));
-            Part(dc,Logo);
-            dc.Pop();
+        Motion m = Motion;
+        double age = m.Age;
+        double pulse = m.Pulse > 0 ? Math.Sin(m.Pulse*15)*m.Pulse : 0;
+        if (m.State == ActionState.Down) pulse *= .55;
+        bool striding = false;
+        double tilt = 0, height = 158, lift = 0;
+        BitmapSource pose = master;
+        if (m.State == ActionState.Held || m.State == ActionState.Air) {
+            pose = reaction[0];
+            height = 147;
+            tilt = m.Dragging ? 7*Math.Sin(age*10) : Math.Max(-23,Math.Min(23,m.VX*.021));
+        } else if (m.State == ActionState.Down) {
+            pose = reaction[1];
+            height = 101;
+        } else if (m.State == ActionState.Rising) {
+            pose = reaction[age < .53 ? 2 : 3];
+            height = 133 + 21*age;
+        } else if (m.State == ActionState.Walk) {
+            if (m.CrutchTime > 0) {
+                double phase = ((Motion.Recovery-m.CrutchTime)/1.04)%1;
+                pose = recovery[(int)(phase*4)];
+                height = 158 + 3*Math.Sin(phase*2*Math.PI);
+            } else {
+                striding = m.Turn == 0;
+                if (striding) pose = steps[(int)(m.Phase*steps.Length)];
+                height = 158 - 3*Math.Cos(m.Phase*4*Math.PI);
+            }
+        } else {
+            lift = 8*Math.Sin(Math.Min(1,age/.32)*Math.PI);
         }
-        for (int i=0;i<5;i++) dc.Pop();
+
+        if (m.Height < 30)
+            dc.DrawEllipse(Shadow,null,new Point(98,181),46*(1-m.Height/30),4);
+        double w = height*pose.PixelWidth/pose.PixelHeight;
+        dc.PushTransform(new TranslateTransform(98,180-lift));
+        dc.PushTransform(new RotateTransform(tilt,0,-height/2));
+        dc.PushTransform(new ScaleTransform(-m.Direction*(1-pulse*.28),1+pulse*.40));
+        Rect box = new Rect(-w/2,-height,w,height);
+        if (striding) Stride(dc,pose,box,m.Phase);
+        else DrawPose(dc,pose,box,m.Direction>0);
+        dc.Pop();
+        dc.Pop();
+        dc.Pop();
     }
 }
-
 sealed class Pet : Window
 {
     readonly Engineer sprite = new Engineer();
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
-    bool paused;
+    // Convert the screen point back to desktop DIPs, independent of window motion.
+    Point Pointer(MouseEventArgs e)
+    {
+        Point physical = PointToScreen(e.GetPosition(this));
+        return PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice.Transform(physical);
+    }
+
+    Rect Limits()
+    {
+        Rect work = SystemParameters.WorkArea;
+        return new Rect(work.Left,work.Top,Math.Max(0,work.Width-Width),Math.Max(0,work.Height-Height));
+    }
+
+    void Display()
+    {
+        Left = sprite.Motion.X;
+        Top = SystemParameters.WorkArea.Bottom - Height - sprite.Motion.Height;
+        sprite.InvalidateVisual();
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        if (CaptureMouse()) sprite.Motion.Press(Pointer(e),clock.Elapsed.TotalSeconds);
+        e.Handled = true;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (!sprite.Motion.Pressed) return;
+        sprite.Motion.Move(Pointer(e),clock.Elapsed.TotalSeconds,Limits());
+        Display();
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        sprite.Motion.Release(Pointer(e),clock.Elapsed.TotalSeconds,Limits(),false);
+        ReleaseMouseCapture();
+        Display();
+        e.Handled = true;
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        sprite.Motion.Release(new Point(),clock.Elapsed.TotalSeconds,Limits(),true);
+        base.OnLostMouseCapture(e);
+    }
+
 
     Pet()
     {
@@ -87,8 +214,8 @@ sealed class Pet : Window
         Background = Brushes.Transparent;
         Topmost = true;
         ShowActivated = ShowInTaskbar = false;
-        Width = 150;
-        Height = 182;
+        Width = 196;
+        Height = 190;
         Content = sprite;
         Rect area = SystemParameters.WorkArea;
         Left = sprite.Motion.X = area.Left + (area.Width - Width) * .35;
@@ -97,23 +224,22 @@ sealed class Pet : Window
         var menu = new ContextMenu();
         var pause = new MenuItem {Header="暫停走路"};
         pause.Click += delegate {
-            paused = !paused;
-            pause.Header = paused ? "繼續走路" : "暫停走路";
+            sprite.Motion.Paused = !sprite.Motion.Paused;
+            pause.Header = sprite.Motion.Paused ? "繼續走路" : "暫停走路";
         };
         var quit = new MenuItem {Header="關閉瘸哥"};
         quit.Click += delegate { Close(); };
         menu.Items.Add(pause);
         menu.Items.Add(quit);
         ContextMenu = menu;
+        double last = 0;
         timer.Tick += delegate {
-            double elapsed = clock.Elapsed.TotalSeconds;
-            clock.Restart();
+            double now = clock.Elapsed.TotalSeconds;
+            double elapsed = Math.Min(now-last,.1);
+            last = now;
             if (menu.IsOpen) return;
-            Rect bounds = SystemParameters.WorkArea;
-            sprite.Motion.Advance(paused ? 0 : elapsed,bounds.Left,bounds.Right-Width);
-            Left = sprite.Motion.X;
-            Top = bounds.Bottom - Height;
-            if (!paused) sprite.InvalidateVisual();
+            sprite.Motion.Tick(elapsed,Limits());
+            Display();
         };
         Loaded += delegate { clock.Restart(); timer.Start(); };
         Closed += delegate { timer.Stop(); };
@@ -125,4 +251,3 @@ sealed class Pet : Window
         new Application().Run(new Pet());
     }
 }
-
