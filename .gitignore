@@ -1,0 +1,6 @@
+/dist/
+/.vs/
+*.user
+*.pdb
+*.exe
+Thumbs.db
