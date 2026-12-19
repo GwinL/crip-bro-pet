@@ -4,7 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.IO;
 
-class Check
+partial class Check
 {
     static readonly Rect Area = new Rect(0,0,700,600);
     static void Assert(bool ok,string label) { if (!ok) throw new Exception(label); }
@@ -433,7 +433,7 @@ class Check
         m.ChangeFloor(-250);
         m.Move(new Point(-700,300),.2,new Rect(-1500,-300,1300,900));
         Assert(m.Dragging && m.Height==300 && m.X==-710,"move across displays");
-        var v=Pet.ParseRelease("v1.0.2");
+        var v=Pet.ParseRelease("v1.1.0");
         Assert(v>Pet.ParseRelease("v0.4.2"),"compare versions");
         string exe=Path.GetFullPath("dist/CripBroPet.exe");
         string hash;
@@ -527,6 +527,7 @@ class Check
     static void RunTests()
     {
         if(Environment.GetEnvironmentVariable("PET_DISPLAY_TEST")=="1") Pet.TestScreenWindows();
+        HeroTests();
         Desktop();
         RingCheck();
         Breaks();
@@ -570,10 +571,11 @@ sealed partial class Pet
     internal static void PreviewMenu()
     {
         var pet=new Pet();
+        pet.sprite.Motion.SelectHero(HeroKind.None);
         var menu=pet.ContextMenu;
         menu.IsOpen=true;
         menu.UpdateLayout();
-        var group=(System.Windows.Controls.MenuItem)menu.Items[4];
+        var group=(System.Windows.Controls.MenuItem)menu.Items[7];
         group.IsSubmenuOpen=true;
         menu.UpdateLayout();
         var popup=(System.Windows.Controls.Primitives.Popup)group.Template.FindName("PART_Popup",group);
@@ -615,6 +617,15 @@ sealed partial class Pet
                 }
                 Console.WriteLine("6 sizes passed: "+screen.DeviceName+" "+screen.WorkingArea);
             }
+            pet.sprite.Motion.SelectHero(HeroKind.Alchemist);
+            pet.UpdateMist(.05);
+            var fogHwnd=new System.Windows.Interop.WindowInteropHelper(pet.mist).Handle;
+            if(!pet.mist.IsVisible || (GetWindowLong(fogHwnd,-20)&0x08000020)!=0x08000020)
+                throw new Exception("Mist must pass clicks through and never activate");
+            pet.sprite.Motion.SelectHero(HeroKind.None);
+            pet.UpdateMist(.05);
+            if(pet.mist.IsVisible) throw new Exception("Mist visible outside hero mode");
+            Console.WriteLine("Smoke overlay, click-through, no activation and clear passed");
             pet.SetThrough(true);
             if((GetWindowLong(hwnd,-20)&32)==0) throw new Exception("Through flag missing");
             pet.SetThrough(false);

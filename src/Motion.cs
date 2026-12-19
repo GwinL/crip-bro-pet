@@ -4,7 +4,7 @@ using System.Windows;
 
 enum ActionState { Walk, Held, Air, Down, Rising, Smile }
 
-sealed class Motion : Walk
+sealed partial class Motion : Walk
 {
     // Position is the window's left edge and height above the work area floor, in DIPs.
     public double Height, Age, VX, VY, Pulse;
@@ -64,7 +64,10 @@ sealed class Motion : Walk
     {
         if (!Pressed) return;
         if (!cancel) Move(point,time,area);
-        if (Dragging) {
+        if (Hero!=HeroKind.None) {
+            if(Dragging) { Enter(ActionState.Walk); Height=0; }
+            else if(!cancel && !Paused) Kit.Next();
+        } else if (Dragging) {
             var first = samples.Peek();
             double dt = time - first.Item1;
             Vector speed = cancel || dt < .009 ? new Vector() : (point-first.Item2)/dt;
@@ -100,7 +103,8 @@ sealed class Motion : Walk
         switch (State) {
             case ActionState.Walk:
                 if (!Paused) {
-                    if (CrutchTime > 0) {
+                    if(Hero!=HeroKind.None) Kit.Tick(this,dt,area);
+                    else if (CrutchTime > 0) {
                         CrutchTime = Math.Max(0, CrutchTime-dt);
                         double cycle = (Recovery-CrutchTime)*2*Math.PI/1.04;
                         Advance(dt*(.50+.32*Math.Sin(cycle)),area.Left,area.Right);

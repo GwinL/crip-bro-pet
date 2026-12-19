@@ -60,6 +60,7 @@ sealed partial class Pet
     void Settings()
     {
         if(editing) return;
+        if(mist!=null) mist.Clear();
         editing=true;
         timer.Stop();
         sprite.Motion.Call.Cancel();

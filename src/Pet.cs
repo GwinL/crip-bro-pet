@@ -152,6 +152,7 @@ sealed partial class Engineer : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         Motion m = Motion;
+        if (m.Hero!=HeroKind.None) { HeroArt.Draw(dc,m); return; }
         if (m.Call.Active) { DrawCall(dc,m); return; }
         double age = m.Age;
         double pulse = m.Pulse > 0 ? Math.Sin(m.Pulse*15)*m.Pulse : 0;
@@ -231,6 +232,7 @@ sealed partial class Pet : Window
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         timer.Interval=TimeSpan.FromMilliseconds(25);
+        if(mist!=null) mist.Clear();
         if (CaptureMouse()) sprite.Motion.Press(Pointer(e),clock.Elapsed.TotalSeconds);
         e.Handled = true;
     }
@@ -302,6 +304,7 @@ sealed partial class Pet : Window
                 Display();
             }
             sprite.Motion.Paused = !sprite.Motion.Paused;
+            if(mist!=null) mist.Clear();
             pause.Tag=sprite.Motion.Paused ? "\uE768" : "\uE769";
             pause.Header = sprite.Motion.Paused ? "繼續自主活動" : "暫停自主活動";
         };
@@ -357,10 +360,56 @@ sealed partial class Pet : Window
 
         title.DataContext=new { Version=Theme.Version, Face=new CroppedBitmap(Engineer.master,new Int32Rect(285,8,655,655)) };
         menu.Items.Add(title);
+        var normal=new MenuItem {Tag="\uE80F"};
+        var heroes=new MenuItem {Header="英雄模式",Tag="\uE7C1"};
+        var alchemist=new MenuItem {Header="辛吉德瘸哥"};
+        heroes.Items.Add(alchemist);
+        menu.Items.Add(normal);
+        menu.Items.Add(heroes);
+        menu.Items.Add(new Separator());
         menu.Items.Add(daily);
         menu.Items.Add(tired);
         menu.Items.Add(fun);
         menu.Items.Add(eventsMenu);
+        var skills=new MenuItem[4];
+        for(int i=0;i<skills.Length;i++) {
+            var skill=(Skill)i;
+            var item=skills[i]=new MenuItem {Header=Alchemist.Labels[i],Tag="\uE945"};
+            item.Click+=delegate {
+                sprite.Motion.Kit.Cast(skill);
+                Display();
+            };
+            menu.Items.Add(item);
+        }
+        Action syncMode=delegate {
+            var m=sprite.Motion;
+            bool hero=m.Hero!=HeroKind.None;
+            normal.Header=hero?"日常模式":"日常模式    ✓";
+            heroes.Header=hero?"英雄模式    ✓":"英雄模式";
+            alchemist.Header=hero?"辛吉德瘸哥    ✓":"辛吉德瘸哥";
+            foreach(var group in new[]{daily,tired,fun,eventsMenu})
+                group.Visibility=hero?Visibility.Collapsed:Visibility.Visible;
+            foreach(var skill in skills) {
+                skill.Visibility=hero?Visibility.Visible:Visibility.Collapsed;
+                skill.IsEnabled=!m.Paused && !m.Pressed;
+                skill.Tag=skill==skills[(int)m.Kit.Active]?"\uE73E":"\uE945";
+            }
+        };
+        Action<HeroKind> switchMode=delegate(HeroKind mode) {
+            if(sprite.Motion.Hero==mode) return;
+            ring.Stop();
+            sprite.Motion.SelectHero(mode);
+            if(mist!=null) mist.Clear();
+            prefs.Hero=mode;
+            Remember();
+            syncMode();
+            Display();
+        };
+        normal.Click+=delegate { switchMode(HeroKind.None); };
+        alchemist.Click+=delegate { switchMode(HeroKind.Alchemist); };
+        if(prefs.Hero!=HeroKind.None) sprite.Motion.SelectHero(prefs.Hero);
+        menu.Opened+=delegate { syncMode(); };
+        syncMode();
         menu.Items.Add(new Separator());
         var desktop=new MenuItem {Header="桌面設定…"};
         desktop.Click+=delegate { Settings(); };
@@ -379,11 +428,12 @@ sealed partial class Pet : Window
         quit.Foreground=new SolidColorBrush(Color.FromRgb(180,60,65));
         ContextMenu = menu;
         double last = 0;
+        Closed+=delegate { if(mist!=null) mist.Close(); };
         timer.Tick += delegate {
             double now = clock.Elapsed.TotalSeconds;
             double elapsed = Math.Min(now-last,.15);
             last = now;
-            if (menu.IsOpen) return;
+            if (menu.IsOpen) { if(mist!=null && mist.IsVisible) mist.Clear(); return; }
             if(now>=refresh) { refresh=now+2; RefreshScreen(false); }
             var m=sprite.Motion;
             bool quiet=!call.Active && m.State==ActionState.Walk && m.CrutchTime<=0 && m.Daily.Current!=Activity.Walk && m.Daily.Current!=Activity.Wake && m.Daily.Current!=Activity.Spin;
@@ -394,6 +444,7 @@ sealed partial class Pet : Window
             if (stopped && !m.Pressed && m.X>=limits.Left && m.X<=limits.Right &&
                 Top==work.Bottom-Height) return;
             m.Tick(elapsed,limits);
+            UpdateMist(elapsed);
             Display();
         };
         Loaded += delegate { SetupDesktop(); clock.Restart(); timer.Start(); };

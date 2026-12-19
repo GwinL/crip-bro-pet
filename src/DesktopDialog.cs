@@ -7,6 +7,7 @@ using Forms=System.Windows.Forms;
 
 sealed class Preferences
 {
+    public HeroKind Hero;
     public int Size=100;
     public string Screen="";
     public bool Top=true, Through, Eco, Check=true;
@@ -17,9 +18,10 @@ sealed class Preferences
         try {
             var lines=File.ReadAllLines(Path.Combine(folder,"desktop.txt"));
             int n;
-            if(lines.Length==6 && int.TryParse(lines[0],out n) && Array.IndexOf(Sizes,n)>=0) {
+            if(lines.Length>=6 && int.TryParse(lines[0],out n) && Array.IndexOf(Sizes,n)>=0) {
                 p.Size=n; p.Screen=lines[1]; p.Top=lines[2]=="1";
                 p.Through=lines[3]=="1"; p.Eco=lines[4]=="1"; p.Check=lines[5]=="1";
+                if(lines.Length>=7 && lines[6]=="Alchemist") p.Hero=HeroKind.Alchemist;
             }
         } catch(IOException) {} catch(UnauthorizedAccessException) {}
         return p;
@@ -28,13 +30,14 @@ sealed class Preferences
     {
         Directory.CreateDirectory(folder);
         File.WriteAllLines(Path.Combine(folder,"desktop.txt"),new[]{Size.ToString(),Screen,
-            Top?"1":"0",Through?"1":"0",Eco?"1":"0",Check?"1":"0"});
+            Top?"1":"0",Through?"1":"0",Eco?"1":"0",Check?"1":"0",Hero.ToString()});
     }
 }
 
 sealed class DesktopDialog : Window
 {
     internal Preferences Result;
+    readonly HeroKind hero;
     readonly ComboBox size=new ComboBox(), screen=new ComboBox();
     readonly CheckBox top=Toggle("保持在其他視窗上方"), pass=Toggle("滑鼠穿透"), eco=Toggle("省電模式"),
         check=Toggle("啟動時檢查 GitHub 更新"), login=Toggle("登入 Windows 時啟動");
@@ -60,6 +63,7 @@ sealed class DesktopDialog : Window
     }
     internal DesktopDialog(Preferences p)
     {
+        hero=p.Hero;
         Theme.Setup(this,body,"桌面設定","\uE713");
         Text("角色大小",14,Brushes.DarkSlateGray);
         foreach(int n in Preferences.Sizes) size.Items.Add(n+"%");
@@ -98,7 +102,7 @@ sealed class DesktopDialog : Window
     void Apply()
     {
         try {
-            var p=new Preferences { Size=Preferences.Sizes[size.SelectedIndex],
+            var p=new Preferences { Hero=hero, Size=Preferences.Sizes[size.SelectedIndex],
                 Screen=(string)((ComboBoxItem)screen.SelectedItem).Tag,Top=top.IsChecked==true,
                 Through=pass.IsChecked==true,Eco=eco.IsChecked==true,Check=check.IsChecked==true };
             Login(login.IsChecked==true);
