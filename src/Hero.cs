@@ -37,11 +37,16 @@ sealed class Alchemist
         Active=skill;
         Time=0;
     }
-    public void Next() { Cast((Skill)(((int)Active+random.Next(1,4))%4)); }
+    internal static Skill AutoSkill(int roll)
+    {
+        return roll<70 ? Skill.Q : roll<80 ? Skill.W : roll<90 ? Skill.E : Skill.R;
+    }
+    // Manual clicks always change skills, even during a long automatic Q streak.
+    public void SwitchSkill() { Cast((Skill)(((int)Active+random.Next(1,4))%4)); }
     public void Tick(Motion m,double dt,Rect area)
     {
         Time+=dt;
-        if(Time>=Duration) Next();
+        if(Time>=Duration) Cast(AutoSkill(random.Next(100)));
         if(Walking) m.Advance(dt*(Active==Skill.R?2.55:1.72),area.Left,area.Right);
     }
 }

@@ -433,7 +433,7 @@ partial class Check
         m.ChangeFloor(-250);
         m.Move(new Point(-700,300),.2,new Rect(-1500,-300,1300,900));
         Assert(m.Dragging && m.Height==300 && m.X==-710,"move across displays");
-        var v=Pet.ParseRelease("v1.1.0");
+        var v=Pet.ParseRelease("v1.1.1");
         Assert(v>Pet.ParseRelease("v0.4.2"),"compare versions");
         string exe=Path.GetFullPath("dist/CripBroPet.exe");
         string hash;

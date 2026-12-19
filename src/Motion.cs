@@ -66,7 +66,7 @@ sealed partial class Motion : Walk
         if (!cancel) Move(point,time,area);
         if (Hero!=HeroKind.None) {
             if(Dragging) { Enter(ActionState.Walk); Height=0; }
-            else if(!cancel && !Paused) Kit.Next();
+            else if(!cancel && !Paused) Kit.SwitchSkill();
         } else if (Dragging) {
             var first = samples.Peek();
             double dt = time - first.Item1;

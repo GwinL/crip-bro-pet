@@ -15,6 +15,21 @@ partial class Check
         m.Call.Begin(m,Area,false);
         m.SelectHero(HeroKind.Alchemist);
         Assert(!m.Call.Active && m.Kit.Active==Skill.Q,"enter hero");
+        var counts=new int[4];
+        double total=0,qTime=0;
+        for(int roll=0;roll<100;roll++) {
+            Skill skill=Alchemist.AutoSkill(roll);
+            counts[(int)skill]++;
+            m.Kit.Cast(skill);
+            total+=m.Kit.Duration;
+            if(skill==Skill.Q) qTime+=m.Kit.Duration;
+            m.Press(new Point(),0);
+            m.Release(new Point(),.1,Area,false);
+            Assert(m.Kit.Active!=skill,"manual click changes skill");
+        }
+        Assert(counts[0]==70 && counts[1]==10 && counts[2]==10 && counts[3]==10,"auto weights");
+        Console.WriteLine("Auto rolls Q/W/E/R = 70/10/10/10; expected Q time {0:F2}%",100*qTime/total);
+        m.Kit.Cast(Skill.Q);
         var fog=new Poison();
         for(int i=0;i<200;i++) fog.Advance(m,.033,new Point(i,120),1);
         Assert(fog.Count>45 && fog.Count<80,"persistent trail");
