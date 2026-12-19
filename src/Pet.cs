@@ -197,7 +197,7 @@ sealed partial class Engineer : FrameworkElement
         dc.Pop();
     }
 }
-sealed class Pet : Window
+sealed partial class Pet : Window
 {
     readonly Engineer sprite = new Engineer();
     readonly Stopwatch clock = Stopwatch.StartNew();
@@ -211,14 +211,14 @@ sealed class Pet : Window
 
     Rect Limits()
     {
-        Rect work = SystemParameters.WorkArea;
+
         return new Rect(work.Left,work.Top,Math.Max(0,work.Width-Width),Math.Max(0,work.Height-Height));
     }
 
     void Display()
     {
         Left = sprite.Motion.X;
-        Top = SystemParameters.WorkArea.Bottom - Height - sprite.Motion.Height;
+        Top = work.Bottom - Height - sprite.Motion.Height;
         sprite.InvalidateVisual();
     }
 
@@ -231,13 +231,19 @@ sealed class Pet : Window
     protected override void OnMouseMove(MouseEventArgs e)
     {
         if (!sprite.Motion.Pressed) return;
-        sprite.Motion.Move(Pointer(e),clock.Elapsed.TotalSeconds,Limits());
+        Point cursor=Pointer(e);
+        FollowPointer(cursor);
+        sprite.Motion.Move(cursor,clock.Elapsed.TotalSeconds,Limits());
         Display();
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        sprite.Motion.Release(Pointer(e),clock.Elapsed.TotalSeconds,Limits(),false);
+
+        Point cursor=Pointer(e);
+        if(sprite.Motion.Dragging) FollowPointer(cursor);
+        sprite.Motion.Release(cursor,clock.Elapsed.TotalSeconds,Limits(),false);
+        if (sprite.Motion.State==ActionState.Air) Remember();
         ReleaseMouseCapture();
         Display();
         e.Handled = true;
@@ -268,10 +274,12 @@ sealed class Pet : Window
         ShowActivated = ShowInTaskbar = false;
         Width = 196;
         Height = 190;
-        Content = sprite;
-        Rect area = SystemParameters.WorkArea;
-        Left = sprite.Motion.X = area.Left + (area.Width - Width) * .35;
-        Top = area.Bottom - Height;
+        sprite.Width=196;
+        sprite.Height=190;
+        Content=new Viewbox { Child=sprite };
+        work=SystemParameters.WorkArea;
+        Left = sprite.Motion.X = work.Left + (work.Width - Width) * .35;
+        Top = work.Bottom - Height;
 
         var ring=new Ringtone();
         var call=sprite.Motion.Call;
@@ -324,8 +332,10 @@ sealed class Pet : Window
         settings.Click+=delegate {
             ring.Stop();
             timer.Stop();
+            editing=true;
             try { new RingDialog {Owner=this}.ShowDialog(); }
             finally {
+                editing=false;
                 options=RingOptions.Load(RingOptions.Folder);
                 call.RingSeconds=options.Seconds;
                 timer.Start();
@@ -333,34 +343,41 @@ sealed class Pet : Window
         };
         var quit = new MenuItem {Header="關閉瘸哥"};
         quit.Click += delegate { Close(); };
-        menu.Items.Add(new MenuItem {Header="瘸哥桌寵  v0.4.2",IsEnabled=false});
+        menu.Items.Add(new MenuItem {Header="瘸哥桌寵  v1.0.0",IsEnabled=false});
         menu.Items.Add(daily);
         menu.Items.Add(tired);
         menu.Items.Add(fun);
         menu.Items.Add(eventsMenu);
         menu.Items.Add(new Separator());
+        var desktop=new MenuItem {Header="桌面設定…"};
+        desktop.Click+=delegate { Settings(); };
+        var updates=new MenuItem {Header="檢查更新…"};
+        updates.Click+=delegate { CheckRelease(false); };
+        menu.Items.Add(desktop);
         menu.Items.Add(settings);
+        menu.Items.Add(updates);
         menu.Items.Add(pause);
         menu.Items.Add(quit);
         ContextMenu = menu;
         double last = 0;
         timer.Tick += delegate {
             double now = clock.Elapsed.TotalSeconds;
-            double elapsed = Math.Min(now-last,.1);
+            double elapsed = Math.Min(now-last,.15);
             last = now;
             if (menu.IsOpen) return;
+            if(now>=refresh) { refresh=now+1; RefreshScreen(false); }
             var m=sprite.Motion;
             bool quiet=!call.Active && m.State==ActionState.Walk && m.CrutchTime<=0 && m.Daily.Current!=Activity.Walk && m.Daily.Current!=Activity.Wake && m.Daily.Current!=Activity.Spin;
             bool stopped=m.Paused && m.State==ActionState.Walk;
-            var interval=TimeSpan.FromMilliseconds(stopped ? 200 : quiet ? 50 : 25);
+            var interval=TimeSpan.FromMilliseconds(stopped ? 300 : quiet ? (prefs.Eco ? 100 : 60) : (prefs.Eco ? 50 : 25));
             if (timer.Interval!=interval) timer.Interval=interval;
             Rect limits=Limits();
             if (stopped && !m.Pressed && m.X>=limits.Left && m.X<=limits.Right &&
-                Top==SystemParameters.WorkArea.Bottom-Height) return;
+                Top==work.Bottom-Height) return;
             m.Tick(elapsed,limits);
             Display();
         };
-        Loaded += delegate { clock.Restart(); timer.Start(); };
+        Loaded += delegate { SetupDesktop(); clock.Restart(); timer.Start(); };
         Closed += delegate { timer.Stop(); ring.Stop(); };
     }
 

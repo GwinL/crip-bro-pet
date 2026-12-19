@@ -41,6 +41,8 @@ sealed class Motion : Walk
         samples.Enqueue(Tuple.Create(time,point));
     }
 
+    public void ChangeFloor(double delta) { originHeight+=delta; }
+
     public void Move(Point point, double time, Rect area)
     {
         if (!Pressed) return;

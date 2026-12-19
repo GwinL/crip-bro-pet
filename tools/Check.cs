@@ -416,6 +416,57 @@ class Check
         using(var file=File.Create("dist/breaks-preview.png")) png.Save(file);
         Console.WriteLine("Three silent events, recovery, pause, drag and cooldown passed");
     }
+    static void Desktop()
+    {
+        var pref=new Preferences { Screen="secondary", Size=150, Eco=true, Check=true, Through=true, Top=false };
+        string dir=Path.Combine("dist","settings-test");
+        pref.Save(dir);
+        var p=Preferences.Read(dir);
+        Assert(p.Screen==pref.Screen && p.Size==150 && p.Eco && p.Check && p.Through && !p.Top,"settings");
+        File.WriteAllText(Path.Combine(dir,"desktop.txt"),"bad");
+        Assert(Preferences.Read(dir).Size==100,"defaults");
+        Rect area=Pet.WorkArea(new System.Drawing.Rectangle(-1920,-300,1920,1080),new Matrix(.8,0,0,.8,0,0));
+        Assert(area.Left==-1536 && area.Top==-240 && area.Height==864,"DPI");
+        var m=new Motion { X=300 };
+        m.Press(new Point(310,850),0);
+        m.ChangeFloor(-250);
+        m.Move(new Point(-700,300),.2,new Rect(-1500,-300,1300,900));
+        Assert(m.Dragging && m.Height==300 && m.X==-710,"move across displays");
+        var v=Pet.ParseRelease("v1.0.0");
+        Assert(v>Pet.ParseRelease("v0.4.2"),"compare versions");
+        string exe=Path.GetFullPath("dist/CripBroPet.exe");
+        string hash;
+        using(var input=File.OpenRead(exe))
+        using(var sha=System.Security.Cryptography.SHA256.Create())
+            hash=BitConverter.ToString(sha.ComputeHash(input)).Replace("-","");
+        Pet.VerifyRelease(exe,hash,v);
+        try { Pet.VerifyRelease(exe,"bad",v); throw new Exception("checksum bypass"); }
+        catch(InvalidDataException) {}
+        string file=Path.Combine(dir,"installed"),patch=file+".tmp";
+        File.WriteAllText(file,"old");
+        File.WriteAllText(patch,"new");
+        try { Pet.ReplaceAndStart(file,patch,delegate {throw new IOException();}); }
+        catch(IOException) {}
+        Assert(File.ReadAllText(file)=="old" && File.ReadAllText(patch)=="new","rollback");
+        Pet.ReplaceAndStart(file,patch,delegate(string path) {Assert(File.ReadAllText(path)=="new","install");});
+        var panel=new DesktopDialog(new Preferences());
+        var root=(FrameworkElement)panel.Content;
+        panel.Content=null;
+        var border=new System.Windows.Controls.Border {Background=Brushes.White,Child=root,Width=400};
+        System.Windows.Documents.TextElement.SetFontSize(border,14);
+        System.Windows.Documents.TextElement.SetFontFamily(border,new FontFamily("Microsoft JhengHei UI"));
+        border.Measure(new Size(400,double.PositiveInfinity));
+        int h=(int)Math.Ceiling(border.DesiredSize.Height);
+        border.Arrange(new Rect(0,0,400,h));
+        border.UpdateLayout();
+        var output=new RenderTargetBitmap(400,h,96,96,PixelFormats.Pbgra32);
+        output.Render(border);
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(output));
+        using(var dest=File.Create("dist/desktop-preview.png")) png.Save(dest);
+        panel.Close();
+        Console.WriteLine("Preferences, display geometry, update verification, install and rollback passed");
+    }
     [STAThread] static int Main()
     {
         try { RunTests(); return 0; }
@@ -423,6 +474,8 @@ class Check
     }
     static void RunTests()
     {
+        if(Environment.GetEnvironmentVariable("PET_DISPLAY_TEST")=="1") Pet.TestScreenWindows();
+        Desktop();
         RingCheck();
         Breaks();
         Calls();
@@ -457,5 +510,36 @@ class Check
         png.Frames.Add(BitmapFrame.Create(result));
         using(var file=File.Create("dist/pet-preview.png")) png.Save(file);
         Console.WriteLine("Walk, click, drag, capture, throw, collisions, recovery and render passed");
+    }
+}
+
+sealed partial class Pet
+{
+    internal static void TestScreenWindows()
+    {
+        var pet=new Pet();
+        pet.prefs=new Preferences();
+        pet.Show();
+        try {
+            var hwnd=new System.Windows.Interop.WindowInteropHelper(pet).Handle;
+            foreach(var screen in System.Windows.Forms.Screen.AllScreens) {
+                pet.prefs.Screen=screen.DeviceName;
+                foreach(int n in Preferences.Sizes) {
+                    pet.prefs.Size=n;
+                    pet.ApplyDesktop(true);
+                    pet.UpdateLayout();
+                    var origin=pet.PointToScreen(new Point());
+                    var end=pet.PointToScreen(new Point(pet.Width,pet.Height));
+                    var area=screen.WorkingArea;
+                    if(origin.X<area.Left-2 || end.X>area.Right+2 || origin.Y<area.Top-2 ||
+                        Math.Abs(end.Y-area.Bottom)>2) throw new Exception("Window outside display: "+origin+" "+end+" "+area);
+                }
+                Console.WriteLine("6 sizes passed: "+screen.DeviceName+" "+screen.WorkingArea);
+            }
+            pet.SetThrough(true);
+            if((GetWindowLong(hwnd,-20)&32)==0) throw new Exception("Through flag missing");
+            pet.SetThrough(false);
+            if((GetWindowLong(hwnd,-20)&32)!=0) throw new Exception("Through flag remains");
+        } finally { pet.Close(); }
     }
 }
