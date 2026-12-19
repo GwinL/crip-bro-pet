@@ -56,6 +56,18 @@ sealed partial class Pet
         } catch(WaitHandleCannotBeOpenedException) { return false; }
     }
 
+    static bool PendingUpdate()
+    {
+        Guid id;
+        string token=Environment.GetEnvironmentVariable(Handoff);
+        if(!Guid.TryParseExact(token,"N",out id)) return false;
+        try {
+            using(var ready=EventWaitHandle.OpenExisting(Prefix+token))
+            using(var commit=EventWaitHandle.OpenExisting(Prefix+token+"-ok"))
+                return !ready.WaitOne(0) && !commit.WaitOne(0);
+        } catch(WaitHandleCannotBeOpenedException) { return false; }
+    }
+
     static void RemoveBackup(string path)
     {
         // The old image may remain mapped until the previous process exits.
@@ -116,6 +128,8 @@ sealed partial class Pet
         if(!IsLoaded) return;
         try { DesktopLink(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),RingOptions.Folder,exe); }
         catch(Exception ex) { Trace.WriteLine(ex); }
-        if(token==null && prefs.Check) CheckRelease(true);
+        if(token!=null)
+            new UpdatePanel(this,"已更新至 "+Theme.Version,"新版已成功啟動，桌面設定和鈴聲偏好已保留。").ShowDialog();
+        else if(prefs.Check) CheckRelease(true);
     }
 }

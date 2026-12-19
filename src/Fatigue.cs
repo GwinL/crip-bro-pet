@@ -5,7 +5,7 @@ using System.Windows.Media.Imaging;
 
 sealed partial class Engineer
 {
-    static readonly BitmapSource[] tired=LoadFatigue();
+    static readonly Lazy<BitmapSource[]> tired=new Lazy<BitmapSource[]>(LoadFatigue);
     static readonly Geometry Z=Geometry.Parse("M0,0 H10 L0,12 H10");
     static readonly Geometry Bang=Geometry.Parse("M0,0 L6,0 4,14 2,14 Z M1,17 H5 V21 H1 Z");
     static readonly Pen Border=new Pen(Brushes.White,5);
@@ -71,12 +71,12 @@ sealed partial class Engineer
         dc.PushTransform(new ScaleTransform(mirror ? -1 : 1,1));
         dc.PushTransform(new RotateTransform(lean));
         var box=new Rect(-56,-height,112,height);
-        dc.DrawImage(tired[i],box);
+        dc.DrawImage(tired.Value[i],box);
         if(i==7 && t>1.35 && t<2.05) {
             // Mirror just the glasses and eyes during the nervous glance.
             dc.PushClip(new EllipseGeometry(new Point(-7,-height*.705),29,13));
             dc.PushTransform(new ScaleTransform(-1,1,-7,0));
-            dc.DrawImage(tired[i],box);
+            dc.DrawImage(tired.Value[i],box);
             dc.Pop();
             dc.Pop();
         }
@@ -84,7 +84,7 @@ sealed partial class Engineer
             double x=i==10 ? 2 : i==9 ? 12 : i==11 ? 10 : 18;
             dc.PushClip(new RectangleGeometry(new Rect(x-6,-height*.467-3,12,6)));
             dc.PushTransform(new ScaleTransform(-1,1,x,0));
-            dc.DrawImage(tired[i],box);
+            dc.DrawImage(tired.Value[i],box);
             dc.Pop();
             dc.Pop();
         }

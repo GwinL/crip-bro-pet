@@ -8,7 +8,7 @@ using Microsoft.Win32;
 sealed class RingDialog : Window
 {
     readonly Ringtone ring=new Ringtone();
-    readonly TextBlock source=new TextBlock {TextTrimming=TextTrimming.CharacterEllipsis,Width=260,VerticalAlignment=VerticalAlignment.Center};
+    readonly TextBlock source=new TextBlock {TextTrimming=TextTrimming.CharacterEllipsis,Width=245,VerticalAlignment=VerticalAlignment.Center};
     readonly TextBlock status=new TextBlock {FontSize=13,Foreground=Brushes.SlateGray};
     readonly CheckBox enabled=new CheckBox {Content="啟用手機鈴聲",VerticalContentAlignment=VerticalAlignment.Center};
     readonly Slider volume=new Slider {Minimum=0,Maximum=100,IsSnapToTickEnabled=true};
@@ -18,14 +18,6 @@ sealed class RingDialog : Window
     readonly TextBlock amount=new TextBlock(), seconds=new TextBlock();
     string path;
 
-    static Button ButtonFor(string text,Action clicked,bool accent=false)
-    {
-        var button=new Button { Content=text,Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,8,0),
-            BorderThickness=new Thickness(0),Background=accent ? Brushes.Teal : Brushes.WhiteSmoke,
-            Foreground=accent ? Brushes.White : Brushes.DarkSlateGray };
-        button.Click+=delegate { clicked(); };
-        return button;
-    }
     void Row(params UIElement[] items)
     {
         var line=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(0,16,0,0)};
@@ -85,26 +77,18 @@ sealed class RingDialog : Window
     }
     public RingDialog(RingOptions options=null)
     {
-        Title="瘸哥桌寵 · 手機鈴聲";
-        WindowStartupLocation=WindowStartupLocation.CenterScreen;
-        SizeToContent=SizeToContent.WidthAndHeight;
-        ResizeMode=ResizeMode.NoResize;
-        Topmost=true;
-        FontFamily=new FontFamily("Microsoft JhengHei UI");
-        FontSize=14;
-        Foreground=Brushes.DarkSlateGray;
-        Content=panel;
-        panel.Children.Add(new TextBlock {Text="手機鈴聲",FontSize=22,FontWeight=FontWeights.Bold});
-        Row(enabled);
-        Row(source,ButtonFor("選擇音檔",Choose));
+        Theme.Setup(this,panel,"手機鈴聲","\uE717");
+        enabled.Margin=new Thickness(0,9,0,0);
+        panel.Children.Add(enabled);
+        Row(source,Theme.ButtonFor("選擇音檔",Choose));
         Row(LabelFor("開始秒數"),start);
         volume.Width=length.Width=210;
         Row(LabelFor("播放長度"),length,seconds);
         Row(LabelFor("鈴聲音量"),volume,amount);
-        Row(ButtonFor("試聽",delegate { var o=Read(); if(o!=null) ring.Play(o); },true),
-            ButtonFor("停止",ring.Stop),ButtonFor("恢復預設",delegate { Apply(new RingOptions()); }));
+        Row(Theme.ButtonFor("試聽",delegate { var o=Read(); if(o!=null) ring.Play(o); },true),
+            Theme.ButtonFor("停止",ring.Stop),Theme.ButtonFor("恢復預設",delegate { Apply(new RingOptions()); }));
         Row(status);
-        Row(ButtonFor("儲存設定",Save,true),ButtonFor("取消",Close));
+        Row(Theme.ButtonFor("儲存設定",Save,true),Theme.ButtonFor("取消",Close));
         ring.Status+=delegate(string text){ status.Text=text; };
         volume.ValueChanged+=delegate { UpdateValues(); ring.Stop(); };
         length.ValueChanged+=delegate { UpdateValues(); ring.Stop(); };

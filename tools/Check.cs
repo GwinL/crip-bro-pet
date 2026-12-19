@@ -271,21 +271,7 @@ class Check
         restored.Enabled=false;
         ring.Play(restored);
         Assert(report=="鈴聲已靜音","mute");
-        var panel=new RingDialog(o);
-        var root=(FrameworkElement)panel.Content;
-        var background=new System.Windows.Controls.Border {Background=Brushes.White};
-        panel.Content=null;
-        background.Child=root;
-        root=background;
-        root.Measure(new Size(420,410));
-        root.Arrange(new Rect(0,0,420,410));
-        root.UpdateLayout();
-        var output=new RenderTargetBitmap(420,410,96,96,PixelFormats.Pbgra32);
-        output.Render(root);
-        var png=new PngBitmapEncoder();
-        png.Frames.Add(BitmapFrame.Create(output));
-        using(var file=File.Create("dist/settings.png")) png.Save(file);
-        panel.Close();
+        Snapshot(new RingDialog(new RingOptions()),"settings");
         if(Environment.GetEnvironmentVariable("PET_MEDIA_TEST")!="1") return;
         ring.Status+=delegate(string s){ Console.WriteLine(s); };
         foreach(var opt in new[]{new RingOptions {Seconds=10,FileName="missing.wav"},o}) {
@@ -416,6 +402,21 @@ class Check
         using(var file=File.Create("dist/breaks-preview.png")) png.Save(file);
         Console.WriteLine("Three silent events, recovery, pause, drag and cooldown passed");
     }
+    static void Snapshot(Window panel,string name)
+    {
+        var root=(FrameworkElement)panel.Content;
+        panel.Content=null;
+        root.Measure(new Size(428,double.PositiveInfinity));
+        int h=(int)Math.Ceiling(root.DesiredSize.Height);
+        root.Arrange(new Rect(0,0,428,h));
+        root.UpdateLayout();
+        var output=new RenderTargetBitmap(428,h,96,96,PixelFormats.Pbgra32);
+        output.Render(root);
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(output));
+        using(var dest=File.Create("dist/"+name+".png")) png.Save(dest);
+        panel.Close();
+    }
     static void Desktop()
     {
         var pref=new Preferences { Screen="secondary", Size=150, Eco=true, Check=true, Through=true, Top=false };
@@ -432,7 +433,7 @@ class Check
         m.ChangeFloor(-250);
         m.Move(new Point(-700,300),.2,new Rect(-1500,-300,1300,900));
         Assert(m.Dragging && m.Height==300 && m.X==-710,"move across displays");
-        var v=Pet.ParseRelease("v1.0.1");
+        var v=Pet.ParseRelease("v1.0.2");
         Assert(v>Pet.ParseRelease("v0.4.2"),"compare versions");
         string exe=Path.GetFullPath("dist/CripBroPet.exe");
         string hash;
@@ -455,6 +456,14 @@ class Check
         Assert(!Preferences.Read(dir).Check,"keep opt-out");
         string sandbox=Path.GetFullPath(Path.Combine(dir,Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(sandbox);
+        string lockName=@"Local\CripBroTest-"+Guid.NewGuid().ToString("N");
+        using(var first=Pet.EnterSession(lockName)) {
+            Assert(first!=null && Pet.EnterSession(lockName)==null,"duplicate not blocked");
+            Environment.SetEnvironmentVariable("CRIPBRO_HANDOFF",Guid.NewGuid().ToString("N"));
+            Assert(Pet.EnterSession(lockName)==null,"invalid handoff accepted");
+            Environment.SetEnvironmentVariable("CRIPBRO_HANDOFF",null);
+        }
+        using(var restart=Pet.EnterSession(lockName)) Assert(restart!=null,"restart blocked");
         string self=typeof(Check).Assembly.Location;
         foreach(string mode in new[]{"exit","hang","ready"}) {
             string target=Path.Combine(sandbox,mode+".exe");
@@ -488,22 +497,12 @@ class Check
         Assert(shell.CreateShortcut(shortcut).TargetPath==self,"unrelated shortcut overwritten");
         Directory.Delete(sandbox,true);
         Pet.PreviewMenu();
-        var panel=new DesktopDialog(new Preferences());
-        var root=(FrameworkElement)panel.Content;
-        panel.Content=null;
-        var border=new System.Windows.Controls.Border {Background=Brushes.White,Child=root,Width=400};
-        System.Windows.Documents.TextElement.SetFontSize(border,14);
-        System.Windows.Documents.TextElement.SetFontFamily(border,new FontFamily("Microsoft JhengHei UI"));
-        border.Measure(new Size(400,double.PositiveInfinity));
-        int h=(int)Math.Ceiling(border.DesiredSize.Height);
-        border.Arrange(new Rect(0,0,400,h));
-        border.UpdateLayout();
-        var output=new RenderTargetBitmap(400,h,96,96,PixelFormats.Pbgra32);
-        output.Render(border);
-        var png=new PngBitmapEncoder();
-        png.Frames.Add(BitmapFrame.Create(output));
-        using(var dest=File.Create("dist/desktop-preview.png")) png.Save(dest);
-        panel.Close();
+        Snapshot(new DesktopDialog(new Preferences()),"desktop-preview");
+        Snapshot(new UpdatePanel(null,"發現新版","• 改善設定介面與右鍵選單頭像\n• 降低背景耗用，避免重複啟動",true),"update-preview");
+        var panel=new UpdatePanel(null,"","");
+        panel.Progress("正在下載  ·  62%",62);
+        panel.Busy=false;
+        Snapshot(panel,"progress-preview");
         Console.WriteLine("Preferences, display geometry, update verification, install and rollback passed");
     }
     [STAThread] static int Main()
@@ -512,7 +511,10 @@ class Check
         if(token!=null) {
             string path=typeof(Check).Assembly.Location;
             if(path.EndsWith("hang.exe")) System.Threading.Thread.Sleep(60000);
-            return path.EndsWith("ready.exe") && Pet.ConfirmStart(path,token)?0:1;
+            string lockName="CripBroTest-"+token;
+            using(var first=Pet.EnterSession(lockName))
+            using(var next=Pet.EnterSession(lockName))
+                return next!=null && path.EndsWith("ready.exe") && Pet.ConfirmStart(path,token)?0:1;
         }
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--self-swap-test")>=0) {
             string path=typeof(Check).Assembly.Location;

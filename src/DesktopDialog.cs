@@ -47,14 +47,6 @@ sealed class DesktopDialog : Window
     {
         body.Children.Add(new TextBlock {Text=s,FontSize=pixels,Foreground=color,Margin=new Thickness(0,6,0,6)});
     }
-    Button ButtonFor(string name,Action action,bool primary)
-    {
-        var button=new Button {Content=name,Background=primary ? Brushes.Teal : Brushes.WhiteSmoke,
-            Foreground=primary ? Brushes.White : Brushes.DarkSlateGray,BorderThickness=new Thickness(0),
-            Margin=new Thickness(0,0,8,0),Padding=new Thickness(14,7,14,7)};
-        button.Click+=delegate {action();};
-        return button;
-    }
     internal static readonly string Shortcut=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"CripBroPet.lnk");
     internal static void Login(bool enable)
     {
@@ -68,17 +60,7 @@ sealed class DesktopDialog : Window
     }
     internal DesktopDialog(Preferences p)
     {
-        Title="瘸哥桌寵 · 桌面設定";
-        WindowStartupLocation=WindowStartupLocation.CenterScreen;
-        SizeToContent=SizeToContent.Height;
-        ResizeMode=ResizeMode.NoResize;
-        Width=410; Topmost=true;
-        FontFamily=new FontFamily("Microsoft JhengHei UI");
-        FontSize=14;
-        Background=Brushes.White;
-        Foreground=Brushes.DarkSlateGray;
-        Content=body;
-        Text("桌面設定",22,Brushes.Teal);
+        Theme.Setup(this,body,"桌面設定","\uE713");
         Text("角色大小",14,Brushes.DarkSlateGray);
         foreach(int n in Preferences.Sizes) size.Items.Add(n+"%");
         size.SelectedIndex=Array.IndexOf(Preferences.Sizes,p.Size);
@@ -102,9 +84,9 @@ sealed class DesktopDialog : Window
         body.Children.Add(check);
         Text("更新前會詢問。關閉自動檢查即可離線使用。",12,Brushes.SlateGray);
         var buttons=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(0,14,0,0)};
-        buttons.Children.Add(ButtonFor("套用",Apply,true));
-        buttons.Children.Add(ButtonFor("取消",Close,false));
-        buttons.Children.Add(ButtonFor("恢復預設",delegate {
+        buttons.Children.Add(Theme.ButtonFor("套用",Apply,true));
+        buttons.Children.Add(Theme.ButtonFor("取消",Close,false));
+        buttons.Children.Add(Theme.ButtonFor("恢復預設",delegate {
             size.SelectedIndex=Array.IndexOf(Preferences.Sizes,100);
             foreach(ComboBoxItem item in screen.Items)
                 if((string)item.Tag==Forms.Screen.PrimaryScreen.DeviceName) screen.SelectedItem=item;

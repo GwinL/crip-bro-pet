@@ -12,9 +12,7 @@ using System.Windows.Threading;
 sealed partial class Engineer : FrameworkElement
 {
     static readonly Brush Shadow = new SolidColorBrush(Color.FromArgb(60,15,19,34));
-    static readonly BitmapSource master = Load("engineer.png");
-    static readonly BitmapSource fall = Load("fall.png");
-    static readonly BitmapSource sticks = Load("crutches.png");
+    internal static readonly BitmapSource master = Load("engineer.png");
     static readonly BitmapSource walk = Load("walk.png");
     public readonly Motion Motion = new Motion();
 
@@ -43,7 +41,7 @@ sealed partial class Engineer : FrameworkElement
         return sprite;
     }
 
-    static readonly BitmapSource[] daily = DailyFrames();
+    static readonly Lazy<BitmapSource[]> daily = new Lazy<BitmapSource[]>(DailyFrames);
     static BitmapSource[] DailyFrames()
     {
         var sheet=Load("daily.png");
@@ -68,27 +66,35 @@ sealed partial class Engineer : FrameworkElement
         dc.PushTransform(new TranslateTransform(98,180));
         dc.PushTransform(new ScaleTransform(mirror ? -1 : 1,1));
         var box=new Rect(-52,-h,104,h);
-        dc.DrawImage(daily[index],box);
+        dc.DrawImage(daily.Value[index],box);
         if (mirror && index!=6) {
             // Keep jacket embroidery legible.
             double logoX=18;
             dc.PushClip(new RectangleGeometry(new Rect(logoX-6,-h*.47-3,12,6)));
             dc.PushTransform(new ScaleTransform(-1,1,logoX,0));
-            dc.DrawImage(daily[index],box);
+            dc.DrawImage(daily.Value[index],box);
             dc.Pop();
             dc.Pop();
         }
         dc.Pop();
         dc.Pop();
     }
-    static readonly BitmapSource[] reaction = {
-        Crop(fall,52,0,498,616), Crop(fall,600,150,654,390),
-        Crop(fall,40,668,560,581), Crop(fall,710,628,475,626)
-    };
-    static readonly BitmapSource[] recovery = {
-        Crop(sticks,46,0,520,619), Crop(sticks,674,0,520,619),
-        Crop(sticks,46,629,520,619), Crop(sticks,674,629,520,619)
-    };
+    static readonly Lazy<BitmapSource[]> reactionFrames=new Lazy<BitmapSource[]>(delegate {
+        var fall=Load("fall.png");
+        return new BitmapSource[] {
+            Crop(fall,52,0,498,616), Crop(fall,600,150,654,390),
+            Crop(fall,40,668,560,581), Crop(fall,710,628,475,626)
+        };
+    });
+    static BitmapSource[] reaction { get { return reactionFrames.Value; } }
+    static readonly Lazy<BitmapSource[]> recoveryFrames=new Lazy<BitmapSource[]>(delegate {
+        var sticks=Load("crutches.png");
+        return new BitmapSource[] {
+            Crop(sticks,46,0,520,619), Crop(sticks,674,0,520,619),
+            Crop(sticks,46,629,520,619), Crop(sticks,674,629,520,619)
+        };
+    });
+    static BitmapSource[] recovery { get { return recoveryFrames.Value; } }
 
     // Anchor each pose at the belt and sole. Keep the cup in one hand throughout.
     static readonly BitmapSource[] steps = {
@@ -108,10 +114,10 @@ sealed partial class Engineer : FrameworkElement
         Rect patch;
         if (pose==master) patch = new Rect(749,693,91,36);
         else if (pose==steps[0]) patch = new Rect(176,221,37,16);
-        else if (pose==reaction[0]) patch = new Rect(281,305,46,26);
-        else if (pose==reaction[1]) patch = new Rect(320,266,48,28);
-        else if (pose==reaction[2]) patch = new Rect(302,261,49,28);
-        else if (pose==reaction[3]) patch = new Rect(280,322,55,28);
+        else if (reactionFrames.IsValueCreated && pose==reaction[0]) patch = new Rect(281,305,46,26);
+        else if (reactionFrames.IsValueCreated && pose==reaction[1]) patch = new Rect(320,266,48,28);
+        else if (reactionFrames.IsValueCreated && pose==reaction[2]) patch = new Rect(302,261,49,28);
+        else if (reactionFrames.IsValueCreated && pose==reaction[3]) patch = new Rect(280,322,55,28);
         else if (pose==recovery[0]) patch = new Rect(264,248,39,28);
         else if (pose==recovery[1]) patch = new Rect(264,245,40,26);
         else if (pose==recovery[2]) patch = new Rect(257,249,44,26);
@@ -224,6 +230,7 @@ sealed partial class Pet : Window
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
+        timer.Interval=TimeSpan.FromMilliseconds(25);
         if (CaptureMouse()) sprite.Motion.Press(Pointer(e),clock.Elapsed.TotalSeconds);
         e.Handled = true;
     }
@@ -348,10 +355,7 @@ sealed partial class Pet : Window
         menu.Style=(Style)menu.Resources[typeof(ContextMenu)];
         var title=(MenuItem)menu.Resources["Title"];
 
-        using(var stream=typeof(Pet).Assembly.GetManifestResourceStream("engineer.png")) {
-            var face=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
-            title.DataContext=new { Version="v"+typeof(Pet).Assembly.GetName().Version.ToString(3), Face=new CroppedBitmap(face,new Int32Rect(245,0,730,730)) };
-        }
+        title.DataContext=new { Version=Theme.Version, Face=new CroppedBitmap(Engineer.master,new Int32Rect(285,8,655,655)) };
         menu.Items.Add(title);
         menu.Items.Add(daily);
         menu.Items.Add(tired);
@@ -380,11 +384,11 @@ sealed partial class Pet : Window
             double elapsed = Math.Min(now-last,.15);
             last = now;
             if (menu.IsOpen) return;
-            if(now>=refresh) { refresh=now+1; RefreshScreen(false); }
+            if(now>=refresh) { refresh=now+2; RefreshScreen(false); }
             var m=sprite.Motion;
             bool quiet=!call.Active && m.State==ActionState.Walk && m.CrutchTime<=0 && m.Daily.Current!=Activity.Walk && m.Daily.Current!=Activity.Wake && m.Daily.Current!=Activity.Spin;
             bool stopped=m.Paused && m.State==ActionState.Walk;
-            var interval=TimeSpan.FromMilliseconds(stopped ? 300 : quiet ? (prefs.Eco ? 100 : 60) : (prefs.Eco ? 50 : 25));
+            var interval=TimeSpan.FromMilliseconds(stopped ? 650 : quiet ? (prefs.Eco ? 125 : 80) : m.State==ActionState.Walk && !call.Active ? (prefs.Eco ? 65 : 33) : (prefs.Eco ? 50 : 25));
             if (timer.Interval!=interval) timer.Interval=interval;
             Rect limits=Limits();
             if (stopped && !m.Pressed && m.X>=limits.Left && m.X<=limits.Right &&
@@ -398,6 +402,20 @@ sealed partial class Pet : Window
 
     [STAThread]
     static void Main()
+    {
+        using(var instance=EnterSession(@"Local\GwinL.CripBroPet")) {
+            if(instance!=null) RunDesktop();
+        }
+    }
+    internal static System.Threading.Mutex EnterSession(string name)
+    {
+        bool first;
+        var instance=new System.Threading.Mutex(false,name,out first);
+        if(first || PendingUpdate()) return instance;
+        instance.Dispose();
+        return null;
+    }
+    static void RunDesktop()
     {
         var app=new Application();
         var pet=new Pet();

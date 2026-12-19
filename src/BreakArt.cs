@@ -45,7 +45,7 @@ sealed partial class Engineer
         int f;
         if(left<.65) {
             dc.DrawEllipse(Shadow,null,new Point(98,181),41,4);
-            dc.DrawImage(daily[0],new Rect(46,21,104,159));
+            dc.DrawImage(daily.Value[0],new Rect(46,21,104,159));
             return;
         }
         if(r.Current==Activity.Flat) {

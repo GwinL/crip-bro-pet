@@ -69,7 +69,7 @@
     <MenuItem.Header>
       <Border Background="#164E50" CornerRadius="10" Margin="0,0,0,5" Padding="8,6,11,6">
         <DockPanel>
-          <Image Source="{Binding Face}" Width="43" Height="43" Margin="0,0,6,0"/>
+          <Image Source="{Binding Face}" RenderOptions.BitmapScalingMode="HighQuality" Width="43" Height="43" Margin="0,0,6,0"/>
           <Border DockPanel.Dock="Right" Background="#336868" CornerRadius="10" VerticalAlignment="Center" Padding="7,3">
             <TextBlock Text="{Binding Version}" Foreground="#D8FFF1" FontFamily="Segoe UI" FontSize="12"/>
           </Border>

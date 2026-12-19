@@ -8,8 +8,8 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Reflection;
 
-[assembly:AssemblyVersion("1.0.1.0")]
-[assembly:AssemblyFileVersion("1.0.1.0")]
+[assembly:AssemblyVersion("1.0.2.0")]
+[assembly:AssemblyFileVersion("1.0.2.0")]
 [assembly:AssemblyProduct("瘸哥桌寵")]
 [assembly:AssemblyTitle("CripBroPet")]
 
@@ -53,6 +53,7 @@ sealed partial class Pet
         if(updating) return;
         updating=true;
         string temp=null;
+        UpdatePanel progress=null;
         try {
             ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
             using(var web=new WebClient()) {
@@ -62,18 +63,30 @@ sealed partial class Pet
                 Version next=ParseRelease((string)release["tag_name"]);
                 if(!IsLoaded) return;
                 if(next<=Assembly.GetExecutingAssembly().GetName().Version) {
-                    if(!automatic) MessageBox.Show(this,"目前已是最新版。","瘸哥桌寵");
+                    if(!automatic) new UpdatePanel(this,"目前已是最新版",Theme.Version+" 已安裝，無需更新。").ShowDialog();
                     return;
                 }
-                if(MessageBox.Show(this,"下載並安裝 v"+next+"？驗證後將重新啟動桌寵，新版啟動成功後會清除備份，失敗則還原舊版。","瘸哥桌寵更新",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+                object notes;
+                string body=release.TryGetValue("body",out notes)?notes as string:null;
+                if(String.IsNullOrWhiteSpace(body)) body="此版本未提供更新說明。";
+                if(editing || new UpdatePanel(this,"發現新版 v"+next,body,true).ShowDialog()!=true) return;
+                progress=new UpdatePanel(this,"","");
+                progress.Progress("正在取得校驗碼…",-1);
+                progress.Show();
                 string url="https://github.com/"+Project+"/releases/download/v"+next+"/CripBroPet.exe";
                 string exe=System.Windows.Forms.Application.ExecutablePath;
                 temp=exe+"."+Guid.NewGuid().ToString("N")+".tmp";
                 string checksum=await web.DownloadStringTaskAsync(new Uri(url+".sha256"));
+                web.DownloadProgressChanged+=delegate(object sender,DownloadProgressChangedEventArgs args) {
+                    if(progress!=null && args.TotalBytesToReceive>0)
+                        progress.Progress("正在下載 v"+next+"  ·  "+args.ProgressPercentage+"%",args.ProgressPercentage);
+                };
                 await web.DownloadFileTaskAsync(new Uri(url),temp);
-                VerifyRelease(temp,checksum,next);
-                if(!IsLoaded) return;
+                progress.Progress("正在驗證檔案…",-1);
+                await Task.Run(()=>VerifyRelease(temp,checksum,next));
+                if(!IsLoaded) { progress.Finish(); return; }
                 if(editing) throw new IOException("請關閉設定後再更新。");
+                progress.Progress("正在安裝並等待新版啟動…",-1);
                 installing=true;
                 editing=true;
                 IsEnabled=false;
@@ -81,11 +94,14 @@ sealed partial class Pet
                 timer.Stop();
                 try { await Task.Run(()=>Install(exe,temp,30000)); }
                 finally { installing=false; editing=false; IsEnabled=true; timer.Start(); }
+                progress.Finish();
+                progress=null;
                 Close();
             }
         } catch(Exception ex) {
+            if(progress!=null && progress.IsLoaded) progress.Finish();
             if(IsLoaded && (!automatic || temp!=null))
-                MessageBox.Show(this,ex.Message+"\n可前往 GitHub Releases 手動下載。","無法更新");
+                new UpdatePanel(this,"更新未完成",ex.Message+"\n可稍後重試或前往 GitHub Releases 手動下載。").ShowDialog();
         } finally {
             updating=false;
             if(temp!=null && File.Exists(temp)) {
