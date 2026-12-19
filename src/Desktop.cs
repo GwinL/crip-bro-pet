@@ -100,7 +100,6 @@ sealed partial class Pet
         };
         Closed+=delegate { tray.Visible=false; tray.Icon.Dispose(); tray.Dispose(); trayMenu.Dispose(); };
         ApplyDesktop(true);
-        if(prefs.Check) CheckRelease(true);
     }
     void FollowPointer(Point point)
     {

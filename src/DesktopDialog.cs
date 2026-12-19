@@ -9,7 +9,7 @@ sealed class Preferences
 {
     public int Size=100;
     public string Screen="";
-    public bool Top=true, Through, Eco, Check;
+    public bool Top=true, Through, Eco, Check=true;
     public static readonly int[] Sizes={60,80,100,125,150,200};
     public static Preferences Read(string folder)
     {
@@ -108,8 +108,8 @@ sealed class DesktopDialog : Window
             size.SelectedIndex=Array.IndexOf(Preferences.Sizes,100);
             foreach(ComboBoxItem item in screen.Items)
                 if((string)item.Tag==Forms.Screen.PrimaryScreen.DeviceName) screen.SelectedItem=item;
-            top.IsChecked=true;
-            pass.IsChecked=eco.IsChecked=login.IsChecked=check.IsChecked=false;
+            top.IsChecked=check.IsChecked=true;
+            pass.IsChecked=eco.IsChecked=login.IsChecked=false;
         },false));
         body.Children.Add(buttons);
     }

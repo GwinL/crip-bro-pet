@@ -255,7 +255,7 @@ sealed partial class Pet : Window
         base.OnLostMouseCapture(e);
     }
 
-
+    readonly Ringtone ring=new Ringtone();
     void AddAction(MenuItem group,string label,Activity kind)
     {
         var item=new MenuItem {Header=label};
@@ -281,7 +281,6 @@ sealed partial class Pet : Window
         Left = sprite.Motion.X = work.Left + (work.Width - Width) * .35;
         Top = work.Bottom - Height;
 
-        var ring=new Ringtone();
         var call=sprite.Motion.Call;
         var options=RingOptions.Load(RingOptions.Folder);
         call.RingSeconds=options.Seconds;
@@ -296,6 +295,7 @@ sealed partial class Pet : Window
                 Display();
             }
             sprite.Motion.Paused = !sprite.Motion.Paused;
+            pause.Tag=sprite.Motion.Paused ? "\uE768" : "\uE769";
             pause.Header = sprite.Motion.Paused ? "繼續自主活動" : "暫停自主活動";
         };
         var daily=new MenuItem {Header="日常動作"};
@@ -343,7 +343,16 @@ sealed partial class Pet : Window
         };
         var quit = new MenuItem {Header="關閉瘸哥"};
         quit.Click += delegate { Close(); };
-        menu.Items.Add(new MenuItem {Header="瘸哥桌寵  v1.0.0",IsEnabled=false});
+        using(var stream=typeof(Pet).Assembly.GetManifestResourceStream("Menu.xaml"))
+            menu.Resources=(ResourceDictionary)System.Windows.Markup.XamlReader.Load(stream);
+        menu.Style=(Style)menu.Resources[typeof(ContextMenu)];
+        var title=(MenuItem)menu.Resources["Title"];
+
+        using(var stream=typeof(Pet).Assembly.GetManifestResourceStream("engineer.png")) {
+            var face=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+            title.DataContext=new { Version="v"+typeof(Pet).Assembly.GetName().Version.ToString(3), Face=new CroppedBitmap(face,new Int32Rect(245,0,730,730)) };
+        }
+        menu.Items.Add(title);
         menu.Items.Add(daily);
         menu.Items.Add(tired);
         menu.Items.Add(fun);
@@ -357,7 +366,13 @@ sealed partial class Pet : Window
         menu.Items.Add(settings);
         menu.Items.Add(updates);
         menu.Items.Add(pause);
+        menu.Items.Add(new Separator());
         menu.Items.Add(quit);
+        var commands=new[]{daily,tired,fun,eventsMenu,desktop,settings,updates,pause,quit};
+        string[] icons={"\uE706","\uE708","\uE7FC","\uE734","\uE713","\uE717","\uE895","\uE769","\uE7E8"};
+        for(int n=0;n<commands.Length;n++) commands[n].Tag=icons[n];
+
+        quit.Foreground=new SolidColorBrush(Color.FromRgb(180,60,65));
         ContextMenu = menu;
         double last = 0;
         timer.Tick += delegate {
@@ -384,6 +399,10 @@ sealed partial class Pet : Window
     [STAThread]
     static void Main()
     {
-        new Application().Run(new Pet());
+        var app=new Application();
+        var pet=new Pet();
+        pet.ContentRendered+=pet.FirstRender;
+        pet.Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e){ e.Cancel=pet.installing; };
+        app.Run(pet);
     }
 }

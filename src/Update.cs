@@ -8,8 +8,8 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Reflection;
 
-[assembly:AssemblyVersion("1.0.0.0")]
-[assembly:AssemblyFileVersion("1.0.0.0")]
+[assembly:AssemblyVersion("1.0.1.0")]
+[assembly:AssemblyFileVersion("1.0.1.0")]
 [assembly:AssemblyProduct("瘸哥桌寵")]
 [assembly:AssemblyTitle("CripBroPet")]
 
@@ -38,9 +38,9 @@ sealed partial class Pet
         if(info.ProductName!="瘸哥桌寵" || info.FileVersion!=version.ToString()+".0")
             throw new InvalidDataException("程式版本與發布標籤不符。");
     }
-    internal static void ReplaceAndStart(string file,string replacement,Action<string> run)
+    internal static void ReplaceAndStart(string file,string replacement,string token,Action<string> run)
     {
-        string backup=file+"."+Guid.NewGuid().ToString("N").Substring(0,8)+".bak";
+        string backup=file+"."+token+".bak";
         File.Move(file,backup);
         try {
             File.Move(replacement,file);
@@ -65,7 +65,7 @@ sealed partial class Pet
                     if(!automatic) MessageBox.Show(this,"目前已是最新版。","瘸哥桌寵");
                     return;
                 }
-                if(MessageBox.Show(this,"下載並安裝 v"+next+"？驗證後將重新啟動桌寵，原版會保留為 .bak。","瘸哥桌寵更新",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+                if(MessageBox.Show(this,"下載並安裝 v"+next+"？驗證後將重新啟動桌寵，新版啟動成功後會清除備份，失敗則還原舊版。","瘸哥桌寵更新",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
                 string url="https://github.com/"+Project+"/releases/download/v"+next+"/CripBroPet.exe";
                 string exe=System.Windows.Forms.Application.ExecutablePath;
                 temp=exe+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -73,10 +73,14 @@ sealed partial class Pet
                 await web.DownloadFileTaskAsync(new Uri(url),temp);
                 VerifyRelease(temp,checksum,next);
                 if(!IsLoaded) return;
-                ReplaceAndStart(exe,temp,delegate(string path) {
-                    if(Process.Start(new ProcessStartInfo(path){UseShellExecute=false})==null)
-                        throw new IOException("無法啟動新版。");
-                });
+                if(editing) throw new IOException("請關閉設定後再更新。");
+                installing=true;
+                editing=true;
+                IsEnabled=false;
+                ring.Stop();
+                timer.Stop();
+                try { await Task.Run(()=>Install(exe,temp,30000)); }
+                finally { installing=false; editing=false; IsEnabled=true; timer.Start(); }
                 Close();
             }
         } catch(Exception ex) {

@@ -432,7 +432,7 @@ class Check
         m.ChangeFloor(-250);
         m.Move(new Point(-700,300),.2,new Rect(-1500,-300,1300,900));
         Assert(m.Dragging && m.Height==300 && m.X==-710,"move across displays");
-        var v=Pet.ParseRelease("v1.0.0");
+        var v=Pet.ParseRelease("v1.0.1");
         Assert(v>Pet.ParseRelease("v0.4.2"),"compare versions");
         string exe=Path.GetFullPath("dist/CripBroPet.exe");
         string hash;
@@ -445,10 +445,49 @@ class Check
         string file=Path.Combine(dir,"installed"),patch=file+".tmp";
         File.WriteAllText(file,"old");
         File.WriteAllText(patch,"new");
-        try { Pet.ReplaceAndStart(file,patch,delegate {throw new IOException();}); }
+        try { Pet.ReplaceAndStart(file,patch,Guid.NewGuid().ToString("N"),delegate {throw new IOException();}); }
         catch(IOException) {}
         Assert(File.ReadAllText(file)=="old" && File.ReadAllText(patch)=="new","rollback");
-        Pet.ReplaceAndStart(file,patch,delegate(string path) {Assert(File.ReadAllText(path)=="new","install");});
+        Pet.ReplaceAndStart(file,patch,Guid.NewGuid().ToString("N"),delegate(string path) {Assert(File.ReadAllText(path)=="new","install");});
+        Assert(new Preferences().Check,"check by default");
+        var off=new Preferences { Check=false };
+        off.Save(dir);
+        Assert(!Preferences.Read(dir).Check,"keep opt-out");
+        string sandbox=Path.GetFullPath(Path.Combine(dir,Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(sandbox);
+        string self=typeof(Check).Assembly.Location;
+        foreach(string mode in new[]{"exit","hang","ready"}) {
+            string target=Path.Combine(sandbox,mode+".exe");
+            File.WriteAllText(target,"old");
+            File.Copy(self,target+".tmp");
+            try { Pet.Install(target,target+".tmp",mode=="hang"?800:10000); Assert(mode=="ready","unexpected success"); }
+            catch(IOException) { Assert(mode!="ready" && File.ReadAllText(target)=="old","failed to recover"); }
+            for(int i=0;i<50 && Directory.GetFiles(sandbox,"*.bak").Length!=0;i++) System.Threading.Thread.Sleep(50);
+            Assert(Directory.GetFiles(sandbox,"*.bak").Length==0,"backup remains");
+        }
+        string parent=Path.Combine(sandbox,"ready.exe");
+        File.Copy(self,parent+".tmp");
+        using(var running=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(parent,"--self-swap-test"){UseShellExecute=false})) {
+            Assert(running.WaitForExit(15000) && running.ExitCode==0,"running executable replacement");
+        }
+        for(int i=0;i<100 && Directory.GetFiles(sandbox,"*.bak").Length!=0;i++) System.Threading.Thread.Sleep(100);
+        Assert(Directory.GetFiles(sandbox,"*.bak").Length==0,"locked backup remains");
+        Pet.DesktopLink(sandbox,sandbox,exe);
+        Pet.DesktopLink(sandbox,sandbox,exe);
+        string shortcut=Path.Combine(sandbox,"瘸哥桌寵.lnk");
+        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        Assert(File.Exists(shortcut) && shell.CreateShortcut(shortcut).TargetPath==exe,"desktop link");
+        File.Delete(shortcut);
+        Pet.DesktopLink(sandbox,sandbox,exe);
+        Assert(!File.Exists(shortcut),"respect deleted link");
+        dynamic other=shell.CreateShortcut(shortcut);
+        other.TargetPath=self;
+        other.Save();
+        File.Delete(Path.Combine(sandbox,"desktop-link.txt"));
+        Pet.DesktopLink(sandbox,sandbox,exe);
+        Assert(shell.CreateShortcut(shortcut).TargetPath==self,"unrelated shortcut overwritten");
+        Directory.Delete(sandbox,true);
+        Pet.PreviewMenu();
         var panel=new DesktopDialog(new Preferences());
         var root=(FrameworkElement)panel.Content;
         panel.Content=null;
@@ -469,8 +508,19 @@ class Check
     }
     [STAThread] static int Main()
     {
+        var token=Environment.GetEnvironmentVariable("CRIPBRO_HANDOFF");
+        if(token!=null) {
+            string path=typeof(Check).Assembly.Location;
+            if(path.EndsWith("hang.exe")) System.Threading.Thread.Sleep(60000);
+            return path.EndsWith("ready.exe") && Pet.ConfirmStart(path,token)?0:1;
+        }
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--self-swap-test")>=0) {
+            string path=typeof(Check).Assembly.Location;
+            try { Pet.Install(path,path+".tmp",10000); return 0; }
+            catch(Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
         try { RunTests(); return 0; }
-        catch(Exception ex) { Console.Error.WriteLine(ex.GetType().Name+" "+ex.Message); return 1; }
+        catch(Exception ex) { Console.Error.WriteLine(ex.ToString()); return 1; }
     }
     static void RunTests()
     {
@@ -515,6 +565,33 @@ class Check
 
 sealed partial class Pet
 {
+    internal static void PreviewMenu()
+    {
+        var pet=new Pet();
+        var menu=pet.ContextMenu;
+        menu.IsOpen=true;
+        menu.UpdateLayout();
+        var group=(System.Windows.Controls.MenuItem)menu.Items[4];
+        group.IsSubmenuOpen=true;
+        menu.UpdateLayout();
+        var popup=(System.Windows.Controls.Primitives.Popup)group.Template.FindName("PART_Popup",group);
+        var sub=(FrameworkElement)PresentationSource.FromVisual(popup.Child).RootVisual;
+        sub.UpdateLayout();
+        if(!popup.IsOpen || sub.ActualHeight<100) throw new Exception("submenu missing");
+        var bitmap=new RenderTargetBitmap((int)(menu.ActualWidth+sub.ActualWidth+10), (int)menu.ActualHeight+10,96,96,PixelFormats.Pbgra32);
+        var visual=new DrawingVisual();
+        using(var dc=visual.RenderOpen()) {
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(234,241,239)),null,new Rect(0,0,bitmap.PixelWidth,bitmap.PixelHeight));
+            dc.DrawRectangle(new VisualBrush(menu){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(menu.RenderSize)},null,new Rect(5,5,menu.ActualWidth,menu.ActualHeight));
+            dc.DrawRectangle(new VisualBrush(sub){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(sub.RenderSize)},null,new Rect(menu.ActualWidth-4,group.TranslatePoint(new Point(),menu).Y-6,sub.ActualWidth,sub.ActualHeight));
+        }
+        bitmap.Render(visual);
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bitmap));
+        using(var dest=File.Create("dist/menu-preview.png")) png.Save(dest);
+        menu.IsOpen=false;
+        pet.Close();
+    }
     internal static void TestScreenWindows()
     {
         var pet=new Pet();
