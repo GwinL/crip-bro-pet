@@ -433,7 +433,21 @@ partial class Check
         m.ChangeFloor(-250);
         m.Move(new Point(-700,300),.2,new Rect(-1500,-300,1300,900));
         Assert(m.Dragging && m.Height==300 && m.X==-710,"move across displays");
-        var v=Pet.ParseRelease("v1.1.1");
+        const string note="英雄模式自動選招改為 Q 70%、W 10%、E 10%、R 10%。\r\n\r\n左鍵換招，右鍵指定技能。🧪";
+        string payload="{\"tag_name\":\"v1.1.1\",\"body\":\""+note.Replace("\r\n","\\r\\n")+"\"}";
+        foreach(string prefix in new[]{"","\uFEFF"}) {
+            var result=Pet.ReadRelease(System.Text.Encoding.UTF8.GetBytes(prefix+payload));
+            Assert((string)result["body"]==note && (string)result["tag_name"]=="v1.1.1","UTF-8 release text");
+        }
+        string fixture=Environment.GetEnvironmentVariable("PET_RELEASE_FIXTURE");
+        if(!String.IsNullOrEmpty(fixture)) {
+            var actual=Pet.ReadRelease(File.ReadAllBytes(fixture));
+            string body=(string)actual["body"];
+            Assert(body.Trim().Replace("\r\n","\n")==File.ReadAllText(Path.Combine(Path.GetDirectoryName(fixture),"publish-v1.1.1","notes.md")).Trim().Replace("\r\n","\n"),"GitHub v1.1.1 release notes");
+            Snapshot(new UpdatePanel(null,"v1.1.1 更新說明",body,true),"release-utf8");
+        }
+        Console.WriteLine("UTF-8 release JSON, Chinese text, CRLF, emoji and BOM passed");
+        var v=Pet.ParseRelease("v1.1.2");
         Assert(v>Pet.ParseRelease("v0.4.2"),"compare versions");
         string exe=Path.GetFullPath("dist/CripBroPet.exe");
         string hash;

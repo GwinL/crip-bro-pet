@@ -8,8 +8,8 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Reflection;
 
-[assembly:AssemblyVersion("1.1.1.0")]
-[assembly:AssemblyFileVersion("1.1.1.0")]
+[assembly:AssemblyVersion("1.1.2.0")]
+[assembly:AssemblyFileVersion("1.1.2.0")]
 [assembly:AssemblyProduct("瘸哥桌寵")]
 [assembly:AssemblyTitle("CripBroPet")]
 
@@ -17,6 +17,14 @@ sealed partial class Pet
 {
     const string Project="GwinL/crip-bro-pet";
     bool updating;
+
+    internal static System.Collections.Generic.Dictionary<string,object> ReadRelease(byte[] data)
+    {
+        // Decode the API payload before parsing JSON, independent of the Windows code page.
+        int offset=data.Length>=3 && data[0]==0xef && data[1]==0xbb && data[2]==0xbf ? 3 : 0;
+        string json=new System.Text.UTF8Encoding(false,true).GetString(data,offset,data.Length-offset);
+        return new JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(json);
+    }
 
     internal static Version ParseRelease(string tag)
     {
@@ -58,8 +66,8 @@ sealed partial class Pet
             ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
             using(var web=new WebClient()) {
                 web.Headers[HttpRequestHeader.UserAgent]="CripBroPet/1.0";
-                string json=await web.DownloadStringTaskAsync(new Uri("https://api.github.com/repos/"+Project+"/releases/latest"));
-                var release=new JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(json);
+                byte[] data=await web.DownloadDataTaskAsync(new Uri("https://api.github.com/repos/"+Project+"/releases/latest"));
+                var release=ReadRelease(data);
                 Version next=ParseRelease((string)release["tag_name"]);
                 if(!IsLoaded) return;
                 if(next<=Assembly.GetExecutingAssembly().GetName().Version) {
